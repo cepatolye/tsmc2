@@ -1,5 +1,5 @@
 //@version=6
-indicator("Tahtacı SMC v2.8.45", "TSMC2", overlay = true, max_bars_back = 500, calc_bars_count = 3000, max_boxes_count = 300, max_lines_count = 300, max_labels_count = 300)
+indicator("Tahtacı SMC v2.8.46", "TSMC2", overlay = true, max_bars_back = 500, calc_bars_count = 3000, max_boxes_count = 300, max_lines_count = 300, max_labels_count = 300)
 
 grpS = "Yapı"
 swingLen   = input.int(8, "Swing pivot uzunluğu", minval = 2, maxval = 50, group = grpS, display = display.none)
@@ -679,6 +679,7 @@ f_smc(series float lo, series float cl, int sd, bool brk, float brkLvl, float nx
     var label aLb  = na
     var array<box>   zBx = array.new<box>()
     var array<label> zSw = array.new<label>()
+    var array<label> zBl = array.new<label>()
     var array<float> zTp = array.new<float>()
     var array<string> zTx = array.new<string>()
     var array<float> zBt = array.new<float>()
@@ -718,6 +719,7 @@ f_smc(series float lo, series float cl, int sd, bool brk, float brkLvl, float nx
                 bTx = f_p(bD) + "–" + f_p(bU)
                 array.push(zBx, box.new(bar_index - nb, bU, bar_index, bD, border_color = color.new(cS, 40), bgcolor = color.new(cS, 85), text = bTx, text_size = size.tiny, text_color = cS, text_halign = text.align_right, text_valign = text.align_center))
                 array.push(zSw, aLb)
+                array.push(zBl, na)
                 array.push(zTp, top)
                 array.push(zTx, bTx)
                 array.push(zBt, bot)
@@ -727,6 +729,7 @@ f_smc(series float lo, series float cl, int sd, bool brk, float brkLvl, float nx
                 if array.size(zBx) > 3
                     box.delete(array.shift(zBx))
                     label.delete(array.shift(zSw))
+                    label.delete(array.shift(zBl))
                     array.shift(zTp)
                     array.shift(zTx)
                     array.shift(zBt)
@@ -782,9 +785,8 @@ f_smc(series float lo, series float cl, int sd, bool brk, float brkLvl, float nx
                             box.set_bgcolor(bx, color.new(cMu, 90))
                             box.set_border_color(bx, color.new(cMu, 60))
                             box.set_text_color(bx, cMu)
-                            box.set_text(bx, "bozuldu " + (sd == 1 ? "(L)" : "(S)"))
-                            box.set_text_halign(bx, text.align_left)
-                            box.set_text_valign(bx, text.align_bottom)
+                            box.set_text(bx, "")
+                            array.set(zBl, k, label.new(box.get_left(bx), sd == 1 ? box.get_bottom(bx) : box.get_top(bx), "bozuldu " + (sd == 1 ? "(L)" : "(S)"), style = sd == 1 ? label.style_label_up : label.style_label_down, color = color.new(cMu, 15), textcolor = color.white, size = size.tiny))
                             array.set(zOn, k, false)
                         else if not array.get(zTc, k) and lo <= array.get(zTp, k)
                             array.set(zTc, k, true)
