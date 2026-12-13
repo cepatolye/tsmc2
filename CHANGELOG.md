@@ -2,6 +2,12 @@
 
 Yeniden eskiye. Her sürüm bir öncekinin üstüne yapılır.
 
+## v2.8.45
+
+- Bozulan giriş bölgesi yazısı yönüyle: "bozuldu (L)" / "bozuldu (S)", kutunun sol altına yaslı.
+- CHoCH etiketinde yön: "CHoCH ↑ (L)" / "CHoCH ↓ (S)".
+- Kısa sürüm eklendi: tsmc2_kisa.pine, yorum satırları çıkarılmış hali (~96 bin karakter). Telefonda yapıştırma ~100 bin karakterde kesildiği için telefondan bunu yapıştır. Kod tam sürümle aynı.
+
 ## v2.8.44 — SMC yapı · süpürme
 
 - İç yapı BOS / CHoCH etiketleri geri geldi (3 mumluk pivot, kapanışla onaylı, sade modda da görünür; grafikte son 4 tanesi kalır). Açıkken eski 8 mumluk yapı etiketleri çizilmez.

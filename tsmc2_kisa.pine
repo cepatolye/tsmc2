@@ -1,0 +1,1790 @@
+//@version=6
+indicator("Tahtacı SMC v2.8.45", "TSMC2", overlay = true, max_bars_back = 500, calc_bars_count = 3000, max_boxes_count = 300, max_lines_count = 300, max_labels_count = 300)
+
+grpS = "Yapı"
+swingLen   = input.int(8, "Swing pivot uzunluğu", minval = 2, maxval = 50, group = grpS, display = display.none)
+showStruct = input.bool(true, "BOS / CHoCH çiz", group = grpS, display = display.none)
+showOB     = input.bool(true, "Order block", group = grpS, display = display.none)
+showFVG    = input.bool(true, "FVG", group = grpS, display = display.none)
+fvgMinAtr  = input.float(0.25, "FVG min boyut (×ATR)", minval = 0, step = 0.05, group = grpS, display = display.none)
+maxZones   = input.int(2, "Maks. bölge (her yön)", minval = 1, maxval = 20, group = grpS, display = display.none)
+fvgMax     = input.int(2, "Maks. boşluk (her yön)", minval = 1, maxval = 20, group = grpS, display = display.none)
+structMax  = input.int(3, "Grafikte kalan DÖNÜŞ/DEVAM sayısı", minval = 1, maxval = 50, group = grpS, display = display.none)
+showGuc    = input.bool(true, "Bölge gücünü yaz (yüksek / orta / zayıf)", group = grpS, display = display.none)
+eqOn       = input.bool(true, "İkili tepe / dip (likidite havuzu)", group = grpS, display = display.none)
+eqLen      = input.int(4, "İkili: tepe/dip pivot uzunluğu (mum) — küçük = erken görür", minval = 2, maxval = 10, group = grpS, display = display.none)
+eqTol      = input.float(0.20, "İkili: iki tepe arası fark en çok (×ATR)", minval = 0.02, step = 0.01, group = grpS, display = display.none)
+eqDepth    = input.float(1.0, "İkili: boyun derinliği en az (×ATR) — büyük = az ama sağlam", minval = 0.3, step = 0.1, group = grpS, display = display.none)
+eqStrict   = input.bool(true, "İkili: klasik mod — ikinci tepe birinciyi geçemez (dipte: ikinci dip birinciyi kıramaz)", group = grpS, display = display.none)
+eqTolK     = input.float(0.8, "İkili klasik: ikinci tepe/dip en fazla şu kadar geride (×ATR)", minval = 0.1, step = 0.1, group = grpS, display = display.none)
+eqGap      = input.int(12, "İkili: iki tepe/dip arası en az (mum) — yan yana tepeler sayılmaz", minval = 3, maxval = 100, group = grpS, display = display.none)
+sweepOn    = input.bool(true, "Süpürme girişi yaz (ikili süpürülünce giriş + stop)", group = grpS, display = display.none)
+eqLook     = input.int(120, "İkili: iki tepe arası en çok (mum)", minval = 10, maxval = 300, group = grpS, display = display.none)
+zoneLen    = input.int(96, "Pahalı/ucuz penceresi (mum)", minval = 10, maxval = 400, group = grpS, display = display.none)
+grpSM    = "SMC yapı · süpürme"
+yapiOn   = input.bool(true, "BOS / CHoCH etiketleri (iç yapı, sade modda da görünür)", group = grpSM, display = display.none)
+yapiMax  = input.int(4, "Grafikte kalan BOS/CHoCH sayısı", minval = 1, maxval = 20, group = grpSM, display = display.none)
+smcOn    = input.bool(true, "Süpürme → kırılım → giriş bölgesi", group = grpSM, display = display.none)
+smcPiv   = input.int(3, "İç yapı / süpürme pivot uzunluğu (mum)", minval = 2, maxval = 10, group = grpSM, display = display.none)
+smcLook  = input.int(48, "Süpürülen dip/tepe en eski (mum)", minval = 10, maxval = 200, group = grpSM, display = display.none)
+smcWin   = input.int(24, "Süpürmeden sonra kırılım için en çok (mum)", minval = 3, maxval = 100, group = grpSM, display = display.none)
+smcBase  = input.int(6, "Giriş bölgesi tabanı: kırılımdan önceki en çok mum", minval = 1, maxval = 20, group = grpSM, display = display.none)
+smcEqReq = input.bool(false, "Yalnız eşit dip/tepe süpürmesi", group = grpSM, display = display.none)
+smcEqTol = input.float(0.25, "Eşitlik toleransı (×ATR)", minval = 0.05, step = 0.05, group = grpSM, display = display.none)
+smcAlr   = input.bool(false, "SMC olaylarını tek alarma ekle (süpürme · bölge · dönüş)", group = grpSM, display = display.none)
+dngOn    = input.bool(false, "Denge çizgisi %50 (üstü pahalı · altı ucuz)", group = grpSM, display = display.none)
+
+grpE = "Karar motoru"
+thr    = input.int(40, "AL/SAT skor eşiği", minval = 10, maxval = 90, group = grpE, display = display.none)
+rsLen  = input.int(48, "Göreceli güç penceresi (mum)", minval = 5, maxval = 400, group = grpE, display = display.none)
+btcSym = input.symbol("BINANCE:BTCUSDT.P", "Kıyas sembolü", group = grpE, display = display.none)
+rsMode = input.string("Otomatik", "RS filtresi (kıyasa göre güç)", options = ["Otomatik", "Açık", "Kapalı"], tooltip = "Otomatik: yalnız kriptoda açık. Nasdaq / DAX / XAU gibi enstrümanlarda BTC kıyası kararı bozar.", group = grpE, display = display.none)
+
+grpT = "TREND planı"
+stopMult = input.float(1.5, "Stop (×ATR)", minval = 0.3, step = 0.1, group = grpT, display = display.none)
+beOn     = input.bool(true, "1R'de stopu başa çek", group = grpT, display = display.none)
+maxStop  = input.float(5.0, "Uyarı: maks. stop %", minval = 0.5, step = 0.5, group = grpT, display = display.none)
+zoneFilt = input.bool(true, "Bölge filtresi (short ≥ %45 · long ≤ %55)", group = grpT, display = display.none)
+
+grpB = "Bollinger TEPKİ"
+bbLen     = input.int(20, "BB uzunluk", minval = 5, maxval = 200, group = grpB, display = display.none)
+bbMult    = input.float(2.0, "BB sapma", minval = 0.5, step = 0.1, group = grpB, display = display.none)
+rsiHi     = input.int(65, "Short için RSI ≥", group = grpB, display = display.none)
+rsiLo     = input.int(35, "Long için RSI ≤", group = grpB, display = display.none)
+showBB    = input.bool(true, "Bantları çiz", group = grpB, display = display.none)
+showBBsig = input.bool(true, "BB▲ / BB▼ işaretleri", group = grpB, display = display.none)
+projOn    = input.bool(true, "Tahmini orta bandı çiz (sadece görsel, plana etki etmez)", group = grpB, display = display.none)
+projBars  = input.int(4, "Tahmin: kaç mum sonra", minval = 1, maxval = 15, group = grpB, display = display.none)
+bbMode    = input.string("Onaylı (orta bant kırılımı)", "Tepki girişi", options = ["Onaylı (orta bant kırılımı)", "Erken (bant içine dönüş)"], group = grpB, display = display.none)
+armBars   = input.int(20, "Onay penceresi (mum)", minval = 3, group = grpB, display = display.none)
+bbBuf     = input.float(0.5, "Stop tamponu (×ATR)", minval = 0, step = 0.1, group = grpB, display = display.none)
+rMaxPct   = input.float(5.0, "Maks. stop % — aşarsa plan açılmaz (atla ✗)", minval = 0.5, step = 0.5, group = grpB, display = display.none)
+showPrep  = input.bool(false, "Hazırlık noktaları (bant içine dönüş)", group = grpB, display = display.none)
+
+grpN = "ŞİMDİ GİR (orta bant geri çekilmesi)"
+nowBuf    = input.float(0.2, "Stop: Supertrend + tampon (×ATR)", minval = 0, step = 0.1, group = grpN, display = display.none)
+minRiskAtr = input.float(1.0, "Min. stop mesafesi (×ATR) — stop en az bu kadar uzakta", minval = 0, step = 0.1, group = grpN, display = display.none)
+showTouch = input.bool(false, "Orta bant temaslarını işaretle", group = grpN, display = display.none)
+htfOn     = input.bool(true, "Üst periyot kuralı (yön = üst ST · stop = üst orta bant)", group = grpN, display = display.none)
+htfAuto   = input.bool(true, "Üst periyodu otomatik seç (5→15 · 15→1s · 1s→4s …)", group = grpN, display = display.none)
+htfMan    = input.timeframe("15", "Elle üst periyot", group = grpN, display = display.none)
+
+grpST = "Supertrend"
+stFactor  = input.float(3.0, "Çarpan", minval = 0.5, step = 0.1, group = grpST, display = display.none)
+stLen     = input.int(10, "ATR uzunluğu", minval = 1, group = grpST, display = display.none)
+showST    = input.bool(true, "Çizgiyi çiz", group = grpST, display = display.none)
+showSTsig = input.bool(false, "ST▲ / ST▼ işaretleri", group = grpST, display = display.none)
+
+grpF = "Fibo (sadece görsel, plana etki etmez)"
+fiboOn  = input.bool(true, "Otomatik fibo — son kırılım itkisi, üst periyot yönünde", group = grpF, display = display.none)
+fiboExt = input.bool(true, "Uzantılar (1,272 · 1,618)", group = grpF, display = display.none)
+fiboMin = input.float(3.0, "En küçük itki (×ATR) — altındaysa çizilmez", minval = 0.5, step = 0.5, group = grpF, display = display.none)
+fiboHist = input.int(3, "Geçmiş fibo sayısı (soluk altın bölge, geri dönük test)", minval = 0, maxval = 10, group = grpF, display = display.none)
+cFb = #d4a017
+
+grpK = "Kurallar (v2.8.31)"
+pairOn   = input.bool(true, "Yön: 5dk + 15dk ortak yön (1s/4s yalnız hedef/çıkış) — 5dk ve 15dk grafikte", group = grpK, display = display.none)
+kivOn    = input.bool(true, "Orta bant kıvrılmadan ters yöne limit yok (dik ↑ iken short, dik ↓ iken long yok)", group = grpK, display = display.none)
+trendOn  = input.bool(false, "Eski TREND planını göster (kırılımda piyasa girişi)", group = grpK, display = display.none)
+tepkiMod = input.string("Çıkış uyarısı", "Bollinger TEPKİ", options = ["Çıkış uyarısı", "Giriş", "Kapalı"], tooltip = "Çıkış uyarısı: yalnız açık pozisyona ters tepki gelince 'kârı koru' yazar.", group = grpK, display = display.none)
+pdOn     = input.bool(true, "Dünkü tepe/dip çizgisi + süpürme işareti", group = grpK, display = display.none)
+kasa     = input.float(5000, "Kasa ($)", minval = 10, group = grpK, display = display.none)
+riskP    = input.float(2.0, "İşlem başı risk (%)", minval = 0.1, step = 0.1, group = grpK, display = display.none)
+ptIn     = input.float(0, "1 lot, 1 fiyat birimi = kaç $ (0 = otomatik: XAU 100 · XAG 5000 · US100 20 · DAX 25)", minval = 0, group = grpK, display = display.none)
+tepkiGir = tepkiMod == "Giriş"
+tepkiCik = tepkiMod == "Çıkış uyarısı"
+
+grpP = "Panel"
+showDash = input.bool(true, "Ana panel", group = grpP, display = display.none)
+viewMode = input.string("Mini", "Panel görünümü", options = ["Mini", "Tam"], group = grpP, display = display.none)
+showLines = input.bool(true, "ŞİMDİ seviyelerini grafikte çiz (giriş · stop · TP)", group = grpP, display = display.none)
+lblTR    = input.bool(true, "Türkçe etiketler (DÖNÜŞ/DEVAM · ALIŞ/SATIŞ BÖLGESİ · KAÇIŞ)", group = grpP, display = display.none)
+dashPos  = input.string("Sol alt", "Panel konumu", options = ["Sağ üst", "Sağ alt", "Sol alt", "Orta üst"], group = grpP, display = display.none)
+showLvl  = input.bool(false, "Seviyeler (dün / hafta / açılış / RSI)", group = grpP, display = display.none)
+txtOpt   = input.string("Küçük", "Yazı boyutu", options = ["Çok küçük", "Küçük", "Normal"], group = grpP, display = display.none)
+sadeMod  = input.bool(true, "SADE MOD: yalnız dönüş · giriş · çıkış (kapatınca tüm katmanlar görünür)", group = grpP, display = display.none)
+donW     = input.int(12, "DÖNÜŞ: teyit penceresi (mum)", minval = 3, maxval = 50, group = grpP, display = display.none)
+grpV = "Volatil saat (giriş yok)"
+volOn  = input.bool(true, "Volatil saatleri işaretle", group = grpV, display = display.none)
+volS1  = input.session("0800-0845", "ABD veri saati (New York saati)", tooltip = "Veriler 08:15 (ADP) ve 08:30 NY'de açıklanır = TR 16:15/16:30 (kış). Şerit 15 dk önce başlar, alarm verir. Yaz/kış saati otomatik.", group = grpV, display = display.none)
+volS2  = input.session("0915-1015", "Spot açılış + 10:00 verisi (New York saati)", tooltip = "09:30 NY = TR 17:30 (kış) / 16:30 (yaz).", group = grpV, display = display.none)
+planTf   = timeframe.isintraday and timeframe.in_seconds() <= 3600     // plan/dolum yalnız gün içi küçük periyotta; 4s/günlük = harita
+tSize    = txtOpt == "Çok küçük" ? size.tiny : txtOpt == "Küçük" ? size.small : size.normal
+
+cUp = #26a69a
+cDn = #ef5350
+cTx = #d1d4dc
+cMu = #787b86
+cBg = #1e222d
+cBd = #363a45
+
+f_p(float x) => na(x) ? "–" : math.abs(x) >= 1000 ? str.replace_all(str.tostring(math.round(x), "#,##0"), ",", ".") : str.tostring(x, format.mintick)
+f_pct(float x) => str.replace_all(str.tostring(x, "0.0"), ".", ",")
+f_pct2(float x) => str.replace_all(str.tostring(x, "0.00"), ".", ",")
+f_pc(float x) => na(x) ? "–" : str.tostring(x, "+0.0;-0.0") + "%"
+f_cl(float x, float lo, float hi) => math.max(lo, math.min(hi, x))
+f_c(table tb, int col, int row, string txt, color tc) =>
+    table.cell(tb, col, row, txt, text_color = tc, text_size = tSize, text_halign = text.align_left, bgcolor = cBg)
+f_dec(float sc, float rsv) => sc >= thr and rsv >= 0 ? 1 : sc <= -thr and rsv <= 0 ? -1 : 0
+f_decTxt(int d, float sc) => d == 1 ? (sc >= 70 ? "AL·GÇ" : "AL") : d == -1 ? (sc <= -70 ? "SAT·GÇ" : "SAT") : "BEKLE"
+f_tp2(int d, float e, float r, float band) =>
+    t1 = e + d * r
+    t2 = e + d * 2 * r
+    bandOk = d == -1 ? band < t2 : band > t2       // bant 2R'den uzaktaysa bant, değilse 2R
+    bandOk ? band : t2
+
+f_engine() =>
+    eAtr = ta.atr(14)
+    eRsi = ta.rsi(close, 14)
+    e50  = ta.ema(close, 50)
+    e200 = ta.ema(close, 200)
+    [eSt, eStD] = ta.supertrend(stFactor, stLen)
+    ePh  = ta.pivothigh(high, swingLen, swingLen)
+    ePl  = ta.pivotlow(low, swingLen, swingLen)
+    eHi  = ta.highest(high, zoneLen)
+    eLo  = ta.lowest(low, zoneLen)
+    var float hLvl = na
+    var float lLvl = na
+    var int   hBar = na
+    var int   lBar = na
+    var int   eTr  = 0
+    if not na(ePh)
+        hLvl := ePh
+        hBar := bar_index - swingLen
+    if not na(ePl)
+        lLvl := ePl
+        lBar := bar_index - swingLen
+    int  ePrev = eTr
+    bool eUp   = not na(hLvl) and close > hLvl      // kırılım = mum KAPANIŞI, fitil değil
+    bool eDn   = not na(lLvl) and close < lLvl
+    float eLvU = na
+    float eLvD = na
+    int   eBxU = na
+    int   eBxD = na
+    if eUp
+        eLvU := hLvl
+        eBxU := hBar
+        eTr  := 1
+        hLvl := na
+    if eDn
+        eLvD := lLvl
+        eBxD := lBar
+        eTr  := -1
+        lLvl := na
+    eStUp = eStD < 0
+    eSc   = 30.0 * eTr + f_cl((e50 - e200) / eAtr * 4.0, -20.0, 20.0) + f_cl((e50 - e50[10]) / eAtr * 5.0, -15.0, 15.0) + f_cl(eRsi - 50.0, -20.0, 20.0) + f_cl((close - eSt) / eAtr * 5.0, -15.0, 15.0)
+    ePos  = eHi > eLo ? (close - eLo) / (eHi - eLo) : 0.5
+    eDg   = (eHi + eLo) / 2
+    [eTr, ePrev, eUp, eDn, eLvU, eLvD, eBxU, eBxD, eHi, eLo, eSc, ePos, eDg, eRsi, eAtr, eSt, eStUp]
+
+[trend, prevTr, bosUp, bosDn, lvlU, lvlD, barU, barD, zHi, zLo, score, pos, denge, rsiV, atrV, stV, stUp] = f_engine()
+rsUse  = rsMode == "Açık" or (rsMode == "Otomatik" and syminfo.type == "crypto")
+rsSym  = rsUse ? btcSym : syminfo.tickerid      // kıyas kapalıysa ikinci sembol yüklenmez (günlükte zaman aşımı)
+btcRet = request.security(rsSym, timeframe.period, (close / close[rsLen] - 1) * 100)
+myRet  = (close / close[rsLen] - 1) * 100
+rs     = myRet - btcRet
+dec    = f_dec(score, rsUse ? rs : 0.0)
+
+rawL       = dec == 1 and stUp                  // karar + Supertrend filtresi
+rawS       = dec == -1 and not stUp
+longSetup  = rawL and (not zoneFilt or pos <= 0.55)
+shortSetup = rawS and (not zoneFilt or pos >= 0.45)
+blockL     = rawL and not longSetup             // yön doğru ama bölge pahalı → denge'ye geri çekilme beklenir
+blockS     = rawS and not shortSetup            // yön doğru ama bölge ucuz → denge'ye tepki beklenir
+
+newD = timeframe.change("D")
+newW = timeframe.change("W")
+var float dH  = na
+var float dL  = na
+var float pdH = na
+var float pdL = na
+var float dOp = na
+var float wH  = na
+var float wL  = na
+var float pwH = na
+var float pwL = na
+if newD
+    pdH := dH
+    pdL := dL
+    dH  := high
+    dL  := low
+    dOp := open
+else
+    dH := math.max(nz(dH, high), high)
+    dL := math.min(nz(dL, low), low)
+if newW
+    pwH := wH
+    pwL := wL
+    wH  := high
+    wL  := low
+else
+    wH := math.max(nz(wH, high), high)
+    wL := math.min(nz(wL, low), low)
+
+var bool pdhSw = false
+var bool pdlSw = false
+if newD
+    pdhSw := false
+    pdlSw := false
+if pdOn and barstate.isconfirmed and planTf and not na(pdH) and not pdhSw and high > pdH and close < pdH
+    pdhSw := true
+    if not sadeMod
+        label.new(bar_index, high, "dün tepesi süpürüldü" + (not stUp ? "\nSATIŞ fırsatı" : ""), style = label.style_label_down, color = color.new(color.white, 100), textcolor = color.orange, size = size.tiny)
+if pdOn and barstate.isconfirmed and planTf and not na(pdL) and not pdlSw and low < pdL and close > pdL
+    pdlSw := true
+    if not sadeMod
+        label.new(bar_index, low, "dün dibi süpürüldü" + (stUp ? "\nALIŞ fırsatı" : ""), style = label.style_label_up, color = color.new(color.white, 100), textcolor = color.orange, size = size.tiny)
+
+var array<line>  sLn = array.new<line>()
+var array<label> sLb = array.new<label>()
+if showStruct and not sadeMod and not yapiOn and barstate.isconfirmed and (bosUp or bosDn)
+    if bosUp
+        array.push(sLn, line.new(barU, lvlU, bar_index, lvlU, color = cUp, style = line.style_dashed))
+        array.push(sLb, label.new(math.round((barU + bar_index) / 2), lvlU, (lblTR ? (prevTr == -1 ? "DÖNÜŞ ↑" : "DEVAM ↑") : (prevTr == -1 ? "CHoCH" : "BOS") + " ▲"), style = label.style_label_down, color = color.new(color.white, 100), textcolor = cUp, size = size.tiny))
+    if bosDn
+        array.push(sLn, line.new(barD, lvlD, bar_index, lvlD, color = cDn, style = line.style_dashed))
+        array.push(sLb, label.new(math.round((barD + bar_index) / 2), lvlD, (lblTR ? (prevTr == 1 ? "DÖNÜŞ ↓" : "DEVAM ↓") : (prevTr == 1 ? "CHoCH" : "BOS") + " ▼"), style = label.style_label_up, color = color.new(color.white, 100), textcolor = cDn, size = size.tiny))
+    while array.size(sLn) > structMax
+        line.delete(array.shift(sLn))
+    while array.size(sLb) > structMax
+        label.delete(array.shift(sLb))
+
+qPh = ta.pivothigh(high, eqLen, eqLen)
+qPl = ta.pivotlow(low, eqLen, eqLen)
+var array<float> qHp = array.new<float>()
+var array<int>   qHb = array.new<int>()
+var array<float> qLp = array.new<float>()
+var array<int>   qLb = array.new<int>()
+var array<label> qLbs = array.new<label>()
+var array<line>  qLns = array.new<line>()
+var float eqhLvl  = na
+var float eqhNeck = na
+var int   eqhB1   = na
+var bool  eqhSw   = false
+var line  eqhLn   = na
+var label eqhLb   = na
+var float eqlLvl  = na
+var float eqlNeck = na
+var int   eqlB1   = na
+var bool  eqlSw   = false
+var line  eqlLn   = na
+var label eqlLb   = na
+string qEvt = ""
+var label swLast = na      // son süpürme yazısı (giriş bilgili); yenisi gelince ya da 12 mum sonra kısalır
+var string swBase = ""
+var int swBar = na
+if not na(swLast) and bar_index - swBar > 12
+    label.set_text(swLast, swBase)
+    swLast := na
+var float qTgtD = na      // ikili tepe hedefi (aşağı)
+var float qTgtU = na      // ikili dip hedefi (yukarı)
+var line  qTlnD = na
+var line  qTlnU = na
+var label qTlbD = na
+var label qTlbU = na
+var float qRefD = na      // ikili tepe seviyesi (hedef iptali için)
+var float qRefU = na
+var int   qTbD  = na
+var int   qTbU  = na
+qTol = eqTol * atrV
+
+if eqOn and not na(qPh)
+    pb = bar_index - eqLen
+    int mi = -1
+    sz = array.size(qHp)
+    if sz > 0
+        for k = sz - 1 to 0
+            if pb - array.get(qHb, k) > eqLook
+                break
+            if pb - array.get(qHb, k) < eqGap
+                continue
+            d1 = array.get(qHp, k) - qPh
+            if eqStrict ? (d1 >= 0 and d1 <= eqTolK * atrV) : math.abs(d1) <= qTol
+                mi := k
+                break
+    if mi >= 0
+        b1  = array.get(qHb, mi)
+        p1  = array.get(qHp, mi)
+        lvl = math.max(p1, qPh)
+        float nk = na
+        bool  ok = true
+        hi_i = bar_index - b1 - 1
+        if hi_i >= eqLen + 1
+            for i = eqLen + 1 to hi_i
+                if close[i] > lvl + qTol or high[i] > lvl + qTol      // arada seviye kapanışla ya da fitille geçildiyse havuz zaten alınmış
+                    ok := false
+                    break
+                nk := na(nk) ? low[i] : math.min(nk, low[i])
+        if ok and not na(nk)
+            for i = 0 to eqLen - 1
+                if close[i] < nk
+                    ok := false
+                    break
+        dep = math.min(p1, qPh) - nk                                     // derinlik alçak tepeden
+        deepOk = not na(nk) and dep >= eqDepth * atrV and math.abs(p1 - qPh) <= 0.5 * dep
+        sameH = not na(eqhLvl) and math.abs(lvl - eqhLvl) <= qTol
+        if ok and sameH
+            label.set_text(eqhLb, "ÜÇLÜ TEPE")
+            eqhLvl := math.max(eqhLvl, lvl)
+            eqhNeck := na(nk) ? eqhNeck : math.min(eqhNeck, nk)
+            line.set_y1(eqhLn, eqhLvl)
+            line.set_y2(eqhLn, eqhLvl)
+            label.set_y(eqhLb, eqhLvl)
+        else if ok and deepOk
+            if not na(eqhLn)
+                line.set_color(eqhLn, color.new(cMu, 60))
+            eqhLvl  := lvl
+            eqhNeck := nk
+            eqhB1   := b1
+            eqhSw   := false
+            eqhLn   := line.new(b1, lvl, bar_index, lvl, color = color.new(cDn, 25), style = line.style_dashed)
+            array.push(qLns, eqhLn)
+            eqhLb := label.new(pb, lvl, "İKİLİ TEPE", style = label.style_label_down, color = color.new(color.white, 100), textcolor = cDn, size = size.tiny)
+            array.push(qLbs, eqhLb)
+    array.push(qHp, qPh)
+    array.push(qHb, pb)
+    if array.size(qHp) > 12
+        array.shift(qHp)
+        array.shift(qHb)
+
+if eqOn and not na(qPl)
+    pb = bar_index - eqLen
+    int mi = -1
+    sz = array.size(qLp)
+    if sz > 0
+        for k = sz - 1 to 0
+            if pb - array.get(qLb, k) > eqLook
+                break
+            if pb - array.get(qLb, k) < eqGap
+                continue
+            d1 = qPl - array.get(qLp, k)
+            if eqStrict ? (d1 >= 0 and d1 <= eqTolK * atrV) : math.abs(d1) <= qTol
+                mi := k
+                break
+    if mi >= 0
+        b1  = array.get(qLb, mi)
+        p1  = array.get(qLp, mi)
+        lvl = math.min(p1, qPl)
+        float nk = na
+        bool  ok = true
+        hi_i = bar_index - b1 - 1
+        if hi_i >= eqLen + 1
+            for i = eqLen + 1 to hi_i
+                if close[i] < lvl - qTol or low[i] < lvl - qTol
+                    ok := false
+                    break
+                nk := na(nk) ? high[i] : math.max(nk, high[i])
+        if ok and not na(nk)
+            for i = 0 to eqLen - 1
+                if close[i] > nk
+                    ok := false
+                    break
+        dep = nk - math.max(p1, qPl)                                     // derinlik yüksek dipten
+        deepOk = not na(nk) and dep >= eqDepth * atrV and math.abs(p1 - qPl) <= 0.5 * dep
+        sameL = not na(eqlLvl) and math.abs(lvl - eqlLvl) <= qTol
+        if ok and sameL
+            label.set_text(eqlLb, "ÜÇLÜ DİP")
+            eqlLvl := math.min(eqlLvl, lvl)
+            eqlNeck := na(nk) ? eqlNeck : math.max(eqlNeck, nk)
+            line.set_y1(eqlLn, eqlLvl)
+            line.set_y2(eqlLn, eqlLvl)
+            label.set_y(eqlLb, eqlLvl)
+        else if ok and deepOk
+            if not na(eqlLn)
+                line.set_color(eqlLn, color.new(cMu, 60))
+            eqlLvl  := lvl
+            eqlNeck := nk
+            eqlB1   := b1
+            eqlSw   := false
+            eqlLn   := line.new(b1, lvl, bar_index, lvl, color = color.new(cUp, 25), style = line.style_dashed)
+            array.push(qLns, eqlLn)
+            eqlLb := label.new(pb, lvl, "İKİLİ DİP", style = label.style_label_up, color = color.new(color.white, 100), textcolor = cUp, size = size.tiny)
+            array.push(qLbs, eqlLb)
+    array.push(qLp, qPl)
+    array.push(qLb, pb)
+    if array.size(qLp) > 12
+        array.shift(qLp)
+        array.shift(qLb)
+
+if eqOn and not na(eqhLvl)
+    if not na(eqhLn)
+        line.set_x2(eqhLn, bar_index)
+    if barstate.isconfirmed
+        if close > eqhLvl + qTol and not eqhSw      // süpürülmeden kapanışla geçildi → formasyon yok, sil
+            line.delete(eqhLn)
+            label.delete(eqhLb)
+            eqhLvl := na
+        else if close > eqhLvl + qTol               // süpürmeden sonra yukarı kapanış → bitti, soluk bırak
+            line.set_color(eqhLn, color.new(cMu, 60))
+            eqhLvl := na
+        else if close < eqhNeck
+            array.push(qLns, line.new(eqhB1, eqhNeck, bar_index, eqhNeck, color = color.new(cDn, 40), style = line.style_dotted))
+            qTgtD := eqhNeck - (eqhLvl - eqhNeck)
+            qRefD := eqhLvl
+            qTbD  := bar_index
+            array.push(qLbs, label.new(bar_index, eqhNeck, "İKİLİ TEPE onay ↓" + (not stUp ? "\nerken SATIŞ · stop " + f_p(eqhLvl + 0.2 * atrV) : "\nhedef/likidite"), style = label.style_label_up, color = color.new(cDn, 15), textcolor = color.white, size = size.tiny))
+            line.delete(qTlnD)
+            label.delete(qTlbD)
+            qTlnD := line.new(bar_index, qTgtD, bar_index + 3, qTgtD, color = cDn, style = line.style_dotted, width = 2)
+            qTlbD := label.new(bar_index + 3, qTgtD, "ikili hedef " + f_p(qTgtD), style = label.style_label_left, color = color.new(cDn, 15), textcolor = color.white, size = size.tiny)
+            qEvt   := "İKİLİ TEPE onaylandı · boyun " + f_p(eqhNeck) + " kırıldı ↓ · hedef " + f_p(eqhNeck - (eqhLvl - eqhNeck))
+            eqhLvl := na
+        else if not eqhSw and high > eqhLvl and close < eqhLvl
+            eqhSw := true
+            swStS = high + 0.2 * atrV
+            okS = sweepOn and not stUp           // yalnız ST aşağıyken giriş yazar; ters yönde sadece likidite bilgisi
+            if not na(swLast)
+                label.set_text(swLast, swBase)
+            swBase := "süpürüldü ↓"
+            swLast := label.new(bar_index, high, okS ? "süpürüldü ↓\nSATIŞ " + f_p(close) + " · stop " + f_p(swStS) : "süpürüldü ↓ · likidite", style = label.style_label_down, color = color.new(color.white, 100), textcolor = color.orange, size = size.tiny)
+            swBar := bar_index
+            array.push(qLbs, swLast)
+            qEvt  := "İKİLİ TEPE likiditesi süpürüldü " + f_p(eqhLvl) + (okS ? " · süpürme SATIŞ " + f_p(close) + " · stop " + f_p(swStS) : " · ST yukarı, giriş yok")
+        else if bar_index - eqhB1 > eqLook * 2
+            line.set_color(eqhLn, color.new(cMu, 60))
+            eqhLvl := na
+
+if eqOn and not na(eqlLvl)
+    if not na(eqlLn)
+        line.set_x2(eqlLn, bar_index)
+    if barstate.isconfirmed
+        if close < eqlLvl - qTol and not eqlSw
+            line.delete(eqlLn)
+            label.delete(eqlLb)
+            eqlLvl := na
+        else if close < eqlLvl - qTol
+            line.set_color(eqlLn, color.new(cMu, 60))
+            eqlLvl := na
+        else if close > eqlNeck
+            array.push(qLns, line.new(eqlB1, eqlNeck, bar_index, eqlNeck, color = color.new(cUp, 40), style = line.style_dotted))
+            qTgtU := eqlNeck + (eqlNeck - eqlLvl)
+            qRefU := eqlLvl
+            qTbU  := bar_index
+            array.push(qLbs, label.new(bar_index, eqlNeck, "İKİLİ DİP onay ↑" + (stUp ? "\nerken ALIŞ · stop " + f_p(eqlLvl - 0.2 * atrV) : "\nhedef/likidite"), style = label.style_label_down, color = color.new(cUp, 15), textcolor = color.white, size = size.tiny))
+            line.delete(qTlnU)
+            label.delete(qTlbU)
+            qTlnU := line.new(bar_index, qTgtU, bar_index + 3, qTgtU, color = cUp, style = line.style_dotted, width = 2)
+            qTlbU := label.new(bar_index + 3, qTgtU, "ikili hedef " + f_p(qTgtU), style = label.style_label_left, color = color.new(cUp, 15), textcolor = color.white, size = size.tiny)
+            qEvt   := "İKİLİ DİP onaylandı · boyun " + f_p(eqlNeck) + " kırıldı ↑ · hedef " + f_p(eqlNeck + (eqlNeck - eqlLvl))
+            eqlLvl := na
+        else if not eqlSw and low < eqlLvl and close > eqlLvl
+            eqlSw := true
+            swStL = low - 0.2 * atrV
+            okL = sweepOn and stUp
+            if not na(swLast)
+                label.set_text(swLast, swBase)
+            swBase := "süpürüldü ↑"
+            swLast := label.new(bar_index, low, okL ? "süpürüldü ↑\nALIŞ " + f_p(close) + " · stop " + f_p(swStL) : "süpürüldü ↑ · likidite", style = label.style_label_up, color = color.new(color.white, 100), textcolor = color.orange, size = size.tiny)
+            swBar := bar_index
+            array.push(qLbs, swLast)
+            qEvt  := "İKİLİ DİP likiditesi süpürüldü " + f_p(eqlLvl) + (okL ? " · süpürme ALIŞ " + f_p(close) + " · stop " + f_p(swStL) : " · ST aşağı, giriş yok")
+        else if bar_index - eqlB1 > eqLook * 2
+            line.set_color(eqlLn, color.new(cMu, 60))
+            eqlLvl := na
+
+if not na(qTgtU)
+    line.set_x2(qTlnU, bar_index + 3)
+    label.set_x(qTlbU, bar_index + 3)
+    if high >= qTgtU
+        label.set_text(qTlbU, "ikili hedef ✓ " + f_p(qTgtU))
+        line.set_x2(qTlnU, bar_index)
+        label.set_x(qTlbU, bar_index)
+        if barstate.isconfirmed
+            qEvt  := "İKİLİ DİP hedefi ✓ " + f_p(qTgtU)
+            qTgtU := na
+    else if barstate.isconfirmed and (close < qRefU - qTol or bar_index - qTbU > eqLook)
+        label.set_text(qTlbU, "ikili hedef iptal")
+        label.set_color(qTlbU, color.new(cMu, 40))
+        line.set_color(qTlnU, color.new(cMu, 60))
+        line.set_x2(qTlnU, bar_index)
+        label.set_x(qTlbU, bar_index)
+        qTgtU := na
+    else
+        label.set_text(qTlbU, "ikili hedef " + f_p(qTgtU))      // canlı mumda değip geri döndüyse ✓ geri alınır
+if not na(qTgtD)
+    line.set_x2(qTlnD, bar_index + 3)
+    label.set_x(qTlbD, bar_index + 3)
+    if low <= qTgtD
+        label.set_text(qTlbD, "ikili hedef ✓ " + f_p(qTgtD))
+        line.set_x2(qTlnD, bar_index)
+        label.set_x(qTlbD, bar_index)
+        if barstate.isconfirmed
+            qEvt  := "İKİLİ TEPE hedefi ✓ " + f_p(qTgtD)
+            qTgtD := na
+    else if barstate.isconfirmed and (close > qRefD + qTol or bar_index - qTbD > eqLook)
+        label.set_text(qTlbD, "ikili hedef iptal")
+        label.set_color(qTlbD, color.new(cMu, 40))
+        line.set_color(qTlnD, color.new(cMu, 60))
+        line.set_x2(qTlnD, bar_index)
+        label.set_x(qTlbD, bar_index)
+        qTgtD := na
+    else
+        label.set_text(qTlbD, "ikili hedef " + f_p(qTgtD))
+
+if sadeMod and barstate.islast
+    if na(qTgtU)
+        line.delete(qTlnU)
+        label.delete(qTlbU)
+    if na(qTgtD)
+        line.delete(qTlnD)
+        label.delete(qTlbD)
+while array.size(qLbs) > 30
+    label.delete(array.shift(qLbs))
+while array.size(qLns) > 30
+    line.delete(array.shift(qLns))
+if sadeMod and barstate.islast
+    for ln_ in qLns
+        line.delete(ln_)
+    for lb_ in qLbs
+        label.delete(lb_)
+
+var array<box> obBull = array.new<box>()
+var array<box> obBear = array.new<box>()
+var array<box> fvBull = array.new<box>()
+var array<box> fvBear = array.new<box>()
+var array<float> obBullS  = array.new<float>()
+var array<float> obBearS  = array.new<float>()
+var array<int>   obBullT  = array.new<int>()
+var array<int>   obBearT  = array.new<int>()
+var array<bool>  obBullIn = array.new<bool>()
+var array<bool>  obBearIn = array.new<bool>()
+volAvg = ta.sma(volume, 20)
+f_base(float disp, float vr) =>
+    dPart = math.min(disp / 3.0, 1.0) * 50.0
+    vPart = na(vr) ? 25.0 : math.min(vr / 2.0, 1.0) * 50.0
+    dPart + vPart
+f_guc(float base, int done) => math.max(0.0, base - 30.0 * math.max(done, 0))
+f_mitigOB(array<box> arr, array<float> sc, array<int> tc, array<bool> ins, bool isBull) =>
+    if array.size(arr) > 0
+        for i = array.size(arr) - 1 to 0
+            b = array.get(arr, i)
+            if (isBull and close < box.get_bottom(b)) or (not isBull and close > box.get_top(b))
+                box.delete(b)
+                array.remove(arr, i)
+                array.remove(sc, i)
+                array.remove(tc, i)
+                array.remove(ins, i)
+f_touch(array<box> arr, array<int> tc, array<bool> ins, bool isBull) =>
+    if array.size(arr) > 0
+        for i = 0 to array.size(arr) - 1
+            b = array.get(arr, i)
+            inNow = isBull ? low <= box.get_top(b) : high >= box.get_bottom(b)
+            if inNow and not array.get(ins, i)
+                array.set(tc, i, array.get(tc, i) + 1)
+            array.set(ins, i, inNow)
+
+f_mitig(array<box> arr, bool isBull) =>
+    if array.size(arr) > 0
+        for i = array.size(arr) - 1 to 0
+            b = array.get(arr, i)
+            if (isBull and close < box.get_bottom(b)) or (not isBull and close > box.get_top(b))
+                box.delete(b)
+                array.remove(arr, i)
+
+if barstate.isconfirmed
+    if showOB and bosUp
+        int k = na
+        for i = 1 to 10
+            if close[i] < open[i]
+                k := i
+                break
+        if not na(k)
+            array.push(obBull, box.new(bar_index - k, high[k], bar_index, low[k], border_color = color.new(cUp, sadeMod ? 100 : 60), bgcolor = color.new(cUp, sadeMod ? 100 : 90), extend = extend.right))
+            array.push(obBullS, f_base(math.abs(close - (high[k] + low[k]) / 2) / atrV, nz(volAvg[k]) > 0 ? volume[k] / volAvg[k] : na))
+            array.push(obBullT, 0)
+            array.push(obBullIn, low <= high[k])
+            if array.size(obBull) > maxZones
+                box.delete(array.shift(obBull))
+                array.shift(obBullS)
+                array.shift(obBullT)
+                array.shift(obBullIn)
+    if showOB and bosDn
+        int k = na
+        for i = 1 to 10
+            if close[i] > open[i]
+                k := i
+                break
+        if not na(k)
+            array.push(obBear, box.new(bar_index - k, high[k], bar_index, low[k], border_color = color.new(cDn, sadeMod ? 100 : 60), bgcolor = color.new(cDn, sadeMod ? 100 : 90), extend = extend.right))
+            array.push(obBearS, f_base(math.abs(close - (high[k] + low[k]) / 2) / atrV, nz(volAvg[k]) > 0 ? volume[k] / volAvg[k] : na))
+            array.push(obBearT, 0)
+            array.push(obBearIn, high >= low[k])
+            if array.size(obBear) > maxZones
+                box.delete(array.shift(obBear))
+                array.shift(obBearS)
+                array.shift(obBearT)
+                array.shift(obBearIn)
+    if showFVG and low > high[2] and low - high[2] >= fvgMinAtr * atrV
+        array.push(fvBull, box.new(bar_index - 2, low, bar_index, high[2], border_color = color.new(cUp, 100), bgcolor = color.new(cUp, sadeMod ? 100 : 94), extend = extend.right))
+        if array.size(fvBull) > fvgMax
+            box.delete(array.shift(fvBull))
+    if showFVG and high < low[2] and low[2] - high >= fvgMinAtr * atrV
+        array.push(fvBear, box.new(bar_index - 2, low[2], bar_index, high, border_color = color.new(cDn, 100), bgcolor = color.new(cDn, sadeMod ? 100 : 94), extend = extend.right))
+        if array.size(fvBear) > fvgMax
+            box.delete(array.shift(fvBear))
+    f_mitigOB(obBull, obBullS, obBullT, obBullIn, true)
+    f_mitigOB(obBear, obBearS, obBearT, obBearIn, false)
+    f_touch(obBull, obBullT, obBullIn, true)
+    f_touch(obBear, obBearT, obBearIn, false)
+    f_mitig(fvBull, true)
+    f_mitig(fvBear, false)
+
+sPh = ta.pivothigh(high, smcPiv, smcPiv)
+sPl = ta.pivotlow(low, smcPiv, smcPiv)
+var float sHl = na
+var int   sHb = na
+var float sLl = na
+var int   sLbr = na
+var int   sTr = 0
+bool  sUp  = false
+bool  sDn  = false
+float sUL  = na
+int   sUB  = na
+float sDL  = na
+int   sDB  = na
+int   sPrv = sTr
+if barstate.isconfirmed
+    if not na(sPh)
+        sHl := sPh
+        sHb := bar_index - smcPiv
+    if not na(sPl)
+        sLl := sPl
+        sLbr := bar_index - smcPiv
+    if not na(sHl) and close > sHl
+        sUp := true
+        sUL := sHl
+        sUB := sHb
+        sTr := 1
+        sHl := na
+    if not na(sLl) and close < sLl
+        sDn := true
+        sDL := sLl
+        sDB := sLbr
+        sTr := -1
+        sLl := na
+sUpK = sPrv == -1 ? "CHoCH" : "BOS"
+sDnK = sPrv == 1 ? "CHoCH" : "BOS"
+
+f_smc(series float lo, series float cl, int sd, bool brk, float brkLvl, float nxt, string kind) =>
+    sg  = float(sd)
+    cS  = sd == 1 ? cUp : cDn
+    yon = sd == 1 ? "↑" : "↓"
+    nmD = sd == 1 ? "dip" : "tepe"
+    nmT = sd == 1 ? "tepe" : "dip"
+    pl  = ta.pivotlow(lo, smcPiv, smcPiv)
+    var array<float> pLv = array.new<float>()     // süpürülmemiş dipler (likidite)
+    var array<int>   pBr = array.new<int>()
+    var int   aBar = na                           // bekleyen süpürme
+    var float aLow = na
+    var label aLb  = na
+    var array<box>   zBx = array.new<box>()
+    var array<label> zSw = array.new<label>()
+    var array<float> zTp = array.new<float>()
+    var array<string> zTx = array.new<string>()
+    var array<float> zBt = array.new<float>()
+    var array<int>   zCh = array.new<int>()
+    var array<bool>  zTc = array.new<bool>()
+    var array<bool>  zOn = array.new<bool>()
+    bool   eSw = false
+    bool   eCh = false
+    bool   eTc = false
+    string eTx = ""
+    string eTp = ""
+    if smcOn and barstate.isconfirmed and not na(atrV)
+        a = atrV
+        if not na(pl)
+            array.push(pLv, pl)
+            array.push(pBr, bar_index - smcPiv)
+            if array.size(pLv) > 20
+                array.shift(pLv)
+                array.shift(pBr)
+        bool fired = false
+        if not na(aBar)
+            if bar_index - aBar > smcWin or cl < aLow
+                label.delete(aLb)
+                aBar := na
+                aLb  := na
+            else if brk
+                nb = math.max(1, math.min(smcBase, bar_index - aBar))
+                float bot = lo[1]
+                for j = 1 to nb
+                    bot := math.min(bot, lo[j])
+                top = brkLvl
+                if top - bot > 2.0 * a
+                    bot := top - 2.0 * a
+                stp = aLow - 0.2 * a
+                bU  = math.max(sg * top, sg * bot)
+                bD  = math.min(sg * top, sg * bot)
+                bTx = f_p(bD) + "–" + f_p(bU)
+                array.push(zBx, box.new(bar_index - nb, bU, bar_index, bD, border_color = color.new(cS, 40), bgcolor = color.new(cS, 85), text = bTx, text_size = size.tiny, text_color = cS, text_halign = text.align_right, text_valign = text.align_center))
+                array.push(zSw, aLb)
+                array.push(zTp, top)
+                array.push(zTx, bTx)
+                array.push(zBt, bot)
+                array.push(zCh, bar_index)
+                array.push(zTc, false)
+                array.push(zOn, true)
+                if array.size(zBx) > 3
+                    box.delete(array.shift(zBx))
+                    label.delete(array.shift(zSw))
+                    array.shift(zTp)
+                    array.shift(zTx)
+                    array.shift(zBt)
+                    array.shift(zCh)
+                    array.shift(zTc)
+                    array.shift(zOn)
+                eCh  := true
+                eTp  := "süpürme " + f_p(sg * aLow) + " sonrası " + kind + " · giriş bölgesi " + bTx + " · stop " + f_p(sg * stp) + " · bölge " + (sd == 1 ? "altında" : "üstünde") + " kapanış = iptal"
+                eTx  := "SMC süpürme + " + kind + " " + yon + " · " + f_p(sg * top) + " kırıldı · giriş bölgesi " + bTx + " · stop " + f_p(sg * stp)
+                aBar := na
+                aLb  := na
+                fired := true
+            else if lo < aLow
+                aLow := lo                         // süpürme derinleşti
+        if array.size(pLv) > 0
+            for k = array.size(pLv) - 1 to 0
+                if bar_index - array.get(pBr, k) > smcLook
+                    array.remove(pLv, k)
+                    array.remove(pBr, k)
+        float tLv = na
+        int   tBr = na
+        if array.size(pLv) > 0
+            for k = array.size(pLv) - 1 to 0
+                pv = array.get(pLv, k)
+                if lo < pv
+                    tLv := na(tLv) ? pv : math.max(tLv, pv)
+                    tBr := na(tBr) ? array.get(pBr, k) : math.max(tBr, array.get(pBr, k))
+                    array.remove(pLv, k)
+                    array.remove(pBr, k)
+        if not na(tLv) and na(aBar) and not fired and cl > tLv
+            int eq = 0
+            for j = 1 to bar_index - tBr
+                if lo[j] <= tLv + smcEqTol * a
+                    eq += 1
+            rngOk = na(nxt) or nxt - lo >= 0.5 * a
+            if rngOk and (eq >= 2 or not smcEqReq)
+                aBar := bar_index
+                aLow := lo
+                sTip  = (eq >= 2 ? "eşit " + nmD + " " + str.tostring(eq) + "× · " : "") + f_p(sg * tLv) + " süpürüldü · " + (na(nxt) ? "yeni iç " + nmT + " kırılmalı" : f_p(sg * nxt) + " (iç " + nmT + ") kapanışla geçilmeli") + ", en çok " + str.tostring(smcWin) + " mum"
+                aLb  := label.new(bar_index, sg * lo, "süpürme", style = sd == 1 ? label.style_label_up : label.style_label_down, color = color.new(color.white, 100), textcolor = color.orange, size = size.tiny, tooltip = sTip)
+                eSw  := true
+                eTx  := "SMC süpürme " + yon + " · " + (eq >= 2 ? "eşit " + nmD + " · " : "") + f_p(sg * tLv) + " süpürüldü" + (na(nxt) ? "" : " · kırılım seviyesi " + f_p(sg * nxt))
+        if array.size(zBx) > 0
+            for k = 0 to array.size(zBx) - 1
+                if array.get(zOn, k)
+                    bx  = array.get(zBx, k)
+                    age = bar_index - array.get(zCh, k)
+                    if age > 96
+                        array.set(zOn, k, false)
+                    else if age > 0
+                        box.set_right(bx, bar_index)
+                        if cl < array.get(zBt, k)
+                            box.set_bgcolor(bx, color.new(cMu, 90))
+                            box.set_border_color(bx, color.new(cMu, 60))
+                            box.set_text_color(bx, cMu)
+                            box.set_text(bx, "bozuldu " + (sd == 1 ? "(L)" : "(S)"))
+                            box.set_text_halign(bx, text.align_left)
+                            box.set_text_valign(bx, text.align_bottom)
+                            array.set(zOn, k, false)
+                        else if not array.get(zTc, k) and lo <= array.get(zTp, k)
+                            array.set(zTc, k, true)
+                            box.set_border_width(bx, 2)
+                            eTc := true
+                            eTx := (eTx == "" ? "" : eTx + " | ") + "SMC giriş bölgesine dönüş " + yon + " · " + array.get(zTx, k)
+    [eSw, eCh, eTc, eTx, eTp]
+
+[smcSwL, smcChL, smcTcL, smcTxL, smcTpL] = f_smc(low, close, 1, sUp, sUL, sHl, sUpK)
+[smcSwS, smcChS, smcTcS, smcTxS, smcTpS] = f_smc(-high, -close, -1, sDn, -sDL, -sLl, sDnK)
+
+var array<line>  yLn = array.new<line>()
+var array<label> yLb = array.new<label>()
+if yapiOn and barstate.isconfirmed and (sUp or sDn)
+    if sUp
+        array.push(yLn, line.new(sUB, sUL, bar_index, sUL, color = color.new(cUp, sUpK == "CHoCH" ? 0 : 40), style = line.style_dashed))
+        array.push(yLb, label.new(math.round((sUB + bar_index) / 2), sUL, sUpK + " ↑" + (sUpK == "CHoCH" ? " (L)" : ""), style = label.style_label_down, color = color.new(color.white, 100), textcolor = color.new(cUp, sUpK == "CHoCH" ? 0 : 35), size = size.tiny, tooltip = smcTpL != "" ? smcTpL : (sUpK == "CHoCH" ? "karakter değişimi: aşağı yapıdan sonra ilk yukarı kırılım · dönüş başlıyor, teyit ilk BOS" : "yapı kırılımı: yukarı trend devam")))
+    if sDn
+        array.push(yLn, line.new(sDB, sDL, bar_index, sDL, color = color.new(cDn, sDnK == "CHoCH" ? 0 : 40), style = line.style_dashed))
+        array.push(yLb, label.new(math.round((sDB + bar_index) / 2), sDL, sDnK + " ↓" + (sDnK == "CHoCH" ? " (S)" : ""), style = label.style_label_up, color = color.new(color.white, 100), textcolor = color.new(cDn, sDnK == "CHoCH" ? 0 : 35), size = size.tiny, tooltip = smcTpS != "" ? smcTpS : (sDnK == "CHoCH" ? "karakter değişimi: yukarı yapıdan sonra ilk aşağı kırılım · dönüş başlıyor, teyit ilk BOS" : "yapı kırılımı: aşağı trend devam")))
+    while array.size(yLn) > yapiMax
+        line.delete(array.shift(yLn))
+    while array.size(yLb) > yapiMax
+        label.delete(array.shift(yLb))
+
+plot(dngOn ? denge : na, "Denge %50", color.new(color.silver, 40), 1, plot.style_linebr)
+
+alertcondition(sUp or sDn, "BOS / CHoCH", "Tahtacı: iç yapı kırılımı (BOS/CHoCH) — {{ticker}} {{close}}")
+alertcondition(smcSwL or smcSwS, "SMC süpürme", "Tahtacı: SMC süpürme — {{ticker}} {{close}}")
+alertcondition(smcChL or smcChS, "SMC giriş bölgesi", "Tahtacı: süpürme sonrası kırılım, giriş bölgesi çizildi — {{ticker}} {{close}}")
+alertcondition(smcTcL or smcTcS, "SMC bölgeye dönüş", "Tahtacı: fiyat SMC giriş bölgesine döndü — {{ticker}} {{close}}")
+if smcAlr and smcTxL != ""
+    alert("Tahtacı " + syminfo.ticker + " · " + smcTxL + " · fiyat " + f_p(close), alert.freq_once_per_bar_close)
+if smcAlr and smcTxS != ""
+    alert("Tahtacı " + syminfo.ticker + " · " + smcTxS + " · fiyat " + f_p(close), alert.freq_once_per_bar_close)
+
+var int    fDir   = 0
+var float  fEntry = na
+var float  fStop  = na
+var float  fRisk  = na
+var float  fT1    = na
+var float  fT2    = na
+var float  fT3    = na
+var float  fLiq   = na
+var float  fLim   = na
+var float  fLimS  = na
+var float  fBest  = na
+var bool   fBE    = false
+var string fLast  = ""
+
+if fDir == 1
+    fBest := math.max(nz(fBest), (high - fEntry) / fRisk)
+    if low <= fStop
+        fLast := fBE ? "başa baş 0R · 1R görüldü" : "STOP ✗"
+        fDir  := 0
+    else if high >= fT3
+        fLast := "3R ✓"
+        fDir  := 0
+    else if beOn and not fBE and high >= fT1
+        fBE   := true
+        fStop := fEntry
+else if fDir == -1
+    fBest := math.max(nz(fBest), (fEntry - low) / fRisk)
+    if high >= fStop
+        fLast := fBE ? "başa baş 0R · 1R görüldü" : "STOP ✗"
+        fDir  := 0
+    else if low <= fT3
+        fLast := "3R ✓"
+        fDir  := 0
+    else if beOn and not fBE and low <= fT1
+        fBE   := true
+        fStop := fEntry
+
+startL = longSetup and not longSetup[1]
+startS = shortSetup and not shortSetup[1]
+openL  = barstate.isconfirmed and fDir != 1 and longSetup and (startL or bosUp)
+openS  = barstate.isconfirmed and fDir != -1 and shortSetup and (startS or bosDn)
+
+if openL or openS
+    d = openL ? 1 : -1
+    risk = stopMult * atrV
+    fDir   := d
+    fEntry := close
+    fRisk  := risk
+    fStop  := close - d * risk
+    fT1    := close + d * risk
+    fT2    := close + d * 2 * risk
+    fT3    := close + d * 3 * risk
+    fLiq   := d == 1 ? (zHi > close ? zHi : na) : (zLo < close ? zLo : na)
+    lim     = d == 1 ? (denge < close and close - denge <= 3 * atrV ? denge : na) : (denge > close and denge - close <= 3 * atrV ? denge : na)
+    fLim   := lim
+    fLimS  := na(lim) ? na : lim - d * risk
+    fBest  := 0.0
+    fBE    := false
+    fLast  := ""
+
+[bbMid, bbUp, bbLo] = ta.bb(close, bbLen, bbMult)
+bbSl   = (bbMid - bbMid[5]) / atrV
+slUpD  = bbSl >= 0.8
+slDnD  = bbSl <= -0.8
+slTurnD = bbSl[3] >= 0.8 and bbSl < 0.4          // dikken kıvrılıyor
+slTurnU = bbSl[3] <= -0.8 and bbSl > -0.4
+slTxt  = slTurnD ? "dönüyor ↓" : slTurnU ? "dönüyor ↑" : slUpD ? "dik ↑" : slDnD ? "dik ↓" : bbSl >= 0.3 ? "yükseliyor" : bbSl <= -0.3 ? "düşüyor" : "yatay"
+early = bbMode == "Erken (bant içine dönüş)"
+hh5   = ta.highest(high, 5)
+ll5   = ta.lowest(low, 5)
+
+prepS = close[1] > bbUp[1] and close < bbUp and math.max(rsiV, rsiV[1]) >= rsiHi
+prepL = close[1] < bbLo[1] and close > bbLo and math.min(rsiV, rsiV[1]) <= rsiLo
+
+var int   armSBar = na
+var float armSHi  = na
+var float armSRsi = na
+var int   armLBar = na
+var float armLLo  = na
+var float armLRsi = na
+if close > bbUp
+    if na(armSBar)
+        armSHi  := high
+        armSRsi := rsiV
+    armSBar := bar_index
+if not na(armSBar)
+    armSHi  := math.max(armSHi, high)
+    armSRsi := math.max(armSRsi, rsiV)
+    if bar_index - armSBar > armBars
+        armSBar := na
+        armSHi  := na
+        armSRsi := na
+if close < bbLo
+    if na(armLBar)
+        armLLo  := low
+        armLRsi := rsiV
+    armLBar := bar_index
+if not na(armLBar)
+    armLLo  := math.min(armLLo, low)
+    armLRsi := math.min(armLRsi, rsiV)
+    if bar_index - armLBar > armBars
+        armLBar := na
+        armLLo  := na
+        armLRsi := na
+confS = not na(armSBar) and close < bbMid and close[1] >= bbMid[1] and armSRsi >= rsiHi
+confL = not na(armLBar) and close > bbMid and close[1] <= bbMid[1] and armLRsi <= rsiLo
+
+bbShort = barstate.isconfirmed and (early ? prepS : confS)
+bbLong  = barstate.isconfirmed and (early ? prepL : confL)
+
+stFlipUp = barstate.isconfirmed and stUp and not stUp[1]
+stFlipDn = barstate.isconfirmed and not stUp and stUp[1]
+
+var int    rDir   = 0
+var float  rEntry = na
+var float  rStop  = na
+var float  rRisk  = na
+var float  rT1    = na
+var float  rT2    = na
+var float  rBest  = na
+var bool   rBE    = false
+var string rLast  = ""
+
+if rDir == -1
+    rBest := math.max(nz(rBest), (rEntry - low) / rRisk)
+    if high >= rStop
+        rLast := rBE ? "TP1 ✓ · kalan başa baş" : "STOP ✗"
+        rDir  := 0
+    else if low <= rT2
+        rLast := "TP2 ✓"
+        rDir  := 0
+    else if rBE and stFlipUp
+        rLast := "TP1 ✓ · ST çıkış"
+        rDir  := 0
+    else if not rBE and low <= rT1
+        rBE   := true
+        rStop := rEntry
+else if rDir == 1
+    rBest := math.max(nz(rBest), (high - rEntry) / rRisk)
+    if low <= rStop
+        rLast := rBE ? "TP1 ✓ · kalan başa baş" : "STOP ✗"
+        rDir  := 0
+    else if high >= rT2
+        rLast := "TP2 ✓"
+        rDir  := 0
+    else if rBE and stFlipDn
+        rLast := "TP1 ✓ · ST çıkış"
+        rDir  := 0
+    else if not rBE and high >= rT1
+        rBE   := true
+        rStop := rEntry
+
+if barstate.isconfirmed and trendOn and fDir == 0 and nz(fDir[1]) != 0 and fLast != ""
+    label.new(bar_index, nz(fDir[1]) == 1 ? low : high, "TREND kapandı · " + fLast, yloc = nz(fDir[1]) == 1 ? yloc.belowbar : yloc.abovebar, style = nz(fDir[1]) == 1 ? label.style_label_up : label.style_label_down, color = color.new(color.white, 100), textcolor = cMu, size = size.tiny)
+if barstate.isconfirmed and tepkiGir and rDir == 0 and nz(rDir[1]) != 0 and rLast != ""
+    label.new(bar_index, nz(rDir[1]) == 1 ? low : high, "TEPKİ kapandı · " + rLast, yloc = nz(rDir[1]) == 1 ? yloc.belowbar : yloc.abovebar, style = nz(rDir[1]) == 1 ? label.style_label_up : label.style_label_down, color = color.new(color.white, 100), textcolor = cMu, size = size.tiny)
+
+skS = false
+skL = false
+if bbShort and rDir != -1
+    sS = (early ? hh5 : armSHi) + bbBuf * atrV
+    if (sS - close) / close * 100 > rMaxPct
+        skS := true
+        if rDir == 0
+            rLast := "short atlandı · stop çok geniş %" + str.tostring((sS - close) / close * 100, "0.0")
+    else
+        rDir   := -1
+        rEntry := close
+        rStop  := sS
+        rRisk  := sS - close
+        rT1    := early ? math.min(bbMid, close - 0.5 * rRisk) : close - rRisk
+        rT2    := early ? bbLo : f_tp2(-1, close, rRisk, bbLo)
+        rBest  := 0.0
+        rBE    := false
+        rLast  := ""
+if bbLong and rDir != 1
+    sL = (early ? ll5 : armLLo) - bbBuf * atrV
+    if (close - sL) / close * 100 > rMaxPct
+        skL := true
+        if rDir == 0
+            rLast := "long atlandı · stop çok geniş %" + str.tostring((close - sL) / close * 100, "0.0")
+    else
+        rDir   := 1
+        rEntry := close
+        rStop  := sL
+        rRisk  := close - sL
+        rT1    := early ? math.max(bbMid, close + 0.5 * rRisk) : close + rRisk
+        rT2    := early ? bbUp : f_tp2(1, close, rRisk, bbUp)
+        rBest  := 0.0
+        rBE    := false
+        rLast  := ""
+if bbShort
+    armSBar := na
+    armSHi  := na
+    armSRsi := na
+if bbLong
+    armLBar := na
+    armLLo  := na
+    armLRsi := na
+
+f_htfAuto() =>
+    sec = timeframe.in_seconds()
+    sec <= 60 ? "5" : sec <= 300 ? "15" : sec <= 900 ? "60" : sec <= 1800 ? "120" : sec <= 3600 ? "240" : sec <= 14400 ? "D" : "W"
+f_tfTxt(string tf) =>
+    tf == "60" ? "1s" : tf == "120" ? "2s" : tf == "240" ? "4s" : tf == "D" or tf == "1D" ? "G" : tf == "W" or tf == "1W" ? "H" : tf + "dk"
+f_htfCalc() =>
+    [hm, hu, hl] = ta.bb(close, bbLen, bbMult)
+    [hs, hd]     = ta.supertrend(stFactor, stLen)
+    [hm[1], hs[1], hd[1] < 0 ? 1 : -1]      // [1] + lookahead_on → yalnız KAPANMIŞ üst mum, repaint yok
+
+htf = htfAuto ? f_htfAuto() : htfMan
+[hMid, hSt, hDir] = request.security(syminfo.tickerid, htf, f_htfCalc(), lookahead = barmerge.lookahead_on)
+htfTxt  = f_tfTxt(htf)
+htfSame = timeframe.in_seconds(htf) <= timeframe.in_seconds()     // üst = grafik → stop orta banda çökmesin
+htfUse  = htfOn and not htfSame
+
+chDir    = stUp ? 1 : -1
+f_dirC() =>
+    [s_, d_] = ta.supertrend(stFactor, stLen)
+    d_ < 0 ? 1 : -1
+f_dirC1() =>
+    [s_, d_] = ta.supertrend(stFactor, stLen)
+    d_[1] < 0 ? 1 : -1
+chSec   = timeframe.in_seconds()
+pairUse = pairOn and (chSec == 300 or chSec == 900)
+d15h    = request.security(syminfo.tickerid, "15", f_dirC1(), lookahead = barmerge.lookahead_on)
+d5l     = request.security(syminfo.tickerid, "5", f_dirC())
+dir15   = chSec == 900 ? chDir : nz(d15h, chDir)
+dir5    = chSec == 300 ? chDir : nz(d5l, chDir)
+yonOk   = not pairUse or dir5 == dir15
+nowDir   = pairUse ? dir15 : htfUse ? hDir : chDir
+anchorH  = htfUse ? hMid : stV
+beyondH  = nowDir == -1 ? close >= anchorH : close <= anchorH
+anchor   = pairUse and htfUse and (hDir != nowDir or beyondH) ? stV : anchorH      // stopun dayandığı seviye
+nowSide  = nowDir == -1 ? close < bbMid : close > bbMid                         // alt orta bandın trend tarafı → limit orta bantta
+beyond   = nowDir == -1 ? close >= anchor : close <= anchor                      // stop seviyesinin ötesinde → işlem yok
+kivOk    = not kivOn or (nowDir == -1 ? bbSl <= 0 : bbSl >= 0)            // orta bant karşı yöne dik giderken limit yok
+nowZone  = not nowSide and not beyond                                            // alt orta bant ile stop seviyesi arası → düzeltme / giriş bölgesi
+nowEntry = nowSide ? bbMid : close
+nowStop0 = nowDir == -1 ? anchor + nowBuf * atrV : anchor - nowBuf * atrV
+swStopL  = ta.lowest(low, 10) - nowBuf * atrV
+swStopH  = ta.highest(high, 10) + nowBuf * atrV
+swCand   = nowDir == -1 ? swStopH : swStopL
+swC2     = nowDir == -1 ? math.max(swCand, nowEntry + minRiskAtr * atrV) : math.min(swCand, nowEntry - minRiskAtr * atrV)
+nowStop  = (nowDir == -1 ? swC2 < nowStop0 : swC2 > nowStop0) ? swC2 : nowStop0
+nowRisk  = nowDir == -1 ? nowStop - nowEntry : nowEntry - nowStop
+nowGeo   = nowRisk >= minRiskAtr * atrV * 0.99 and not beyond
+liqN     = math.max(10, math.min(300, int(86400 / math.max(timeframe.in_seconds(), 60))))   // ≈ 1 gün
+hh30     = ta.highest(high, liqN)
+ll30     = ta.lowest(low, liqN)
+liqT     = nowDir == -1 ? ll30 + 0.1 * atrV : hh30 - 0.1 * atrV      // likiditenin hemen önü
+nowT1    = nowDir == -1 ? math.max(math.min(nowEntry - nowRisk, liqT), nowEntry - 3 * nowRisk) : math.min(math.max(nowEntry + nowRisk, liqT), nowEntry + 3 * nowRisk)
+var float fbExtP = na      // fibo 1,272 (fibo bölümü aşağıda; bir önceki mumun değeri)
+var int   fbDirP = 0
+fbT2     = fiboOn and fbDirP == nowDir ? fbExtP : na
+t2R      = nowT1 + nowDir * nowRisk
+fbOk2    = not na(fbT2) and (nowDir == -1 ? fbT2 < nowT1 - 0.5 * nowRisk : fbT2 > nowT1 + 0.5 * nowRisk)
+nowT2    = fbOk2 ? (nowDir == -1 ? math.max(fbT2, t2R) : math.min(fbT2, t2R)) : t2R      // yakın olan
+nowPct   = nowRisk / nowEntry * 100
+
+touchS = nowDir == -1 and high >= bbMid and close < bbMid
+touchL = nowDir == 1 and low <= bbMid and close > bbMid
+var float tLvl = na
+var int   tBar = na
+if nowDir != nowDir[1]
+    tLvl := na
+    tBar := na
+if barstate.isconfirmed and (touchS or touchL)
+    tLvl := bbMid
+    tBar := bar_index
+
+var int   fbDir = 0
+var float fbA   = na
+var float fbB   = na
+var int   fbAb  = na
+var int   fbBb  = na
+var int   lastUpB = na      // son yukarı kırılımın mumu
+var int   lastDnB = na      // son aşağı kırılımın mumu
+int prevUpB = lastUpB
+int prevDnB = lastDnB
+if barstate.isconfirmed and bosUp
+    lastUpB := bar_index
+if barstate.isconfirmed and bosDn
+    lastDnB := bar_index
+var array<box> fbHist = array.new<box>()
+f_fbArch(int d, float a, float b, int bb) =>
+    if d != 0 and fiboHist > 0 and not sadeMod
+        r = math.abs(b - a)
+        t1 = b - d * 0.618 * r
+        t2 = b - d * 0.786 * r
+        array.push(fbHist, box.new(bb, math.max(t1, t2), bar_index, math.min(t1, t2), border_color = color.new(#d4a017, 75), bgcolor = color.new(#d4a017, 93), text = "", text_size = size.tiny))
+        while array.size(fbHist) > fiboHist
+            box.delete(array.shift(fbHist))
+int oDir = fbDir
+float oA = fbA
+float oB = fbB
+int oBb = fbBb
+if fiboOn and barstate.isconfirmed
+    bool newF = false
+    if bosUp and nowDir == 1 and not na(barU)
+        n = math.min(bar_index - (prevTr == -1 and not na(prevDnB) ? math.min(barU, prevDnB) : barU), 300)      // dönüşte tüm bacak, devamda son geri çekilme
+        float a = low
+        int ab = bar_index
+        for i = 0 to n
+            if low[i] < a
+                a := low[i]
+                ab := bar_index - i
+        float b = high
+        int bb = bar_index
+        for i = 0 to bar_index - ab
+            if high[i] > b
+                b := high[i]
+                bb := bar_index - i
+        if b - a >= fiboMin * atrV
+            fbDir := 1
+            fbA := a
+            fbAb := ab
+            fbB := b
+            fbBb := bb
+            newF := true
+    else if bosDn and nowDir == -1 and not na(barD)
+        n = math.min(bar_index - (prevTr == 1 and not na(prevUpB) ? math.min(barD, prevUpB) : barD), 300)
+        float a = high
+        int ab = bar_index
+        for i = 0 to n
+            if high[i] > a
+                a := high[i]
+                ab := bar_index - i
+        float b = low
+        int bb = bar_index
+        for i = 0 to bar_index - ab
+            if low[i] < b
+                b := low[i]
+                bb := bar_index - i
+        if a - b >= fiboMin * atrV
+            fbDir := -1
+            fbA := a
+            fbAb := ab
+            fbB := b
+            fbBb := bb
+            newF := true
+    if not newF and nowDir != nz(nowDir[1]) and nowDir != fbDir
+        n = math.min(100, bar_index)
+        float a = nowDir == 1 ? low : high
+        int ab = bar_index
+        for i = 0 to n
+            if nowDir == 1 ? low[i] < a : high[i] > a
+                a := nowDir == 1 ? low[i] : high[i]
+                ab := bar_index - i
+        float b = nowDir == 1 ? high : low
+        int bb = bar_index
+        for i = 0 to bar_index - ab
+            if nowDir == 1 ? high[i] > b : low[i] < b
+                b := nowDir == 1 ? high[i] : low[i]
+                bb := bar_index - i
+        if math.abs(b - a) >= fiboMin * atrV
+            fbDir := nowDir
+            fbA := a
+            fbAb := ab
+            fbB := b
+            fbBb := bb
+            newF := true
+    if not newF and fbDir != 0
+        if fbDir == 1 and high > fbB
+            fbB := high
+            fbBb := bar_index
+        else if fbDir == -1 and low < fbB
+            fbB := low
+            fbBb := bar_index
+        if (fbDir == 1 and close < fbA) or (fbDir == -1 and close > fbA) or nowDir != fbDir
+            fbDir := 0
+    if oDir != 0 and (newF or fbDir == 0)
+        f_fbArch(oDir, oA, newF ? oB : fbB, oBb)
+fbR = math.abs(fbB - fbA)
+f_fr(float r) => fbB - fbDir * r * fbR          // geri çekilme seviyesi
+f_fe(float e) => fbA + fbDir * e * fbR          // uzantı seviyesi
+fb382 = fbDir != 0 ? f_fr(0.382) : na
+fb705 = fbDir != 0 ? f_fr(0.705) : na
+fb50  = fbDir != 0 ? f_fr(0.5) : na
+fb618 = fbDir != 0 ? f_fr(0.618) : na
+fb786 = fbDir != 0 ? f_fr(0.786) : na
+fb127 = fbDir != 0 ? f_fe(1.272) : na
+fb162 = fbDir != 0 ? f_fe(1.618) : na
+fbTop = math.max(fb618, fb786)
+fbExtP := fbDir != 0 ? fb127 : na
+fbDirP := fbDir
+fbBot = math.min(fb618, fb786)
+
+f_inS(string ses) =>
+    sh = int(str.tonumber(str.substring(ses, 0, 2)))
+    sm = int(str.tonumber(str.substring(ses, 2, 4)))
+    eh = int(str.tonumber(str.substring(ses, 5, 7)))
+    em = int(str.tonumber(str.substring(ses, 7, 9)))
+    yy = year(time, "America/New_York")
+    mo = month(time, "America/New_York")
+    dd = dayofmonth(time, "America/New_York")
+    dw = dayofweek(time, "America/New_York")
+    t0 = timestamp("America/New_York", yy, mo, dd, sh, sm)
+    t1 = timestamp("America/New_York", yy, mo, dd, eh, em)
+    dw >= dayofweek.monday and dw <= dayofweek.friday and time < t1 and nz(time_close, time + timeframe.in_seconds() * 1000) > t0
+vIn1 = f_inS(volS1)
+vIn2 = f_inS(volS2)
+volNow = volOn and planTf and (vIn1 or vIn2)
+
+var int    kDir  = 0
+var float  kE    = na
+var float  kS    = na
+var float  kT1   = na
+var float  kT2   = na
+var float  kR0   = na      // dolumdaki gerçek risk (giriş − kaçış)
+var bool   kBE   = false
+var string kLast = ""
+var float  xExt  = na      // son temastan beri trend yönündeki en uç fiyat
+var bool   xSent = false
+var int    pDir  = 0       // bekleyen limit (önceki kapanmış mumda konan)
+var float  pE    = na
+var float  pS    = na
+var float  pT1   = na
+var float  pT2   = na
+var int    kEnd  = na      // son kapanışın mumu (aynı mumda yeniden dolum yok)
+f_beR() => "+" + f_pct(0.5 * math.abs(kT1 - kE) / nz(kR0, math.abs(kT1 - kE))) + "R"
+string evt = ""
+bool justFilled = false
+
+if kDir == 0 and pDir != 0 and (na(kEnd) or bar_index != kEnd)
+    fillS = pDir == -1 and high >= pE
+    fillL = pDir == 1 and low <= pE
+    if fillS or fillL
+        kDir  := pDir
+        kE    := pDir == -1 ? math.max(open, pE) : math.min(open, pE)
+        kS    := pS
+        kR0   := math.abs(kE - pS)
+        kT1   := pT1
+        kT2   := pT2
+        kBE   := false
+        kLast := "doldu ✓"
+        evt   := (pDir == 1 ? "ALIŞ" : "SATIŞ") + " limiti doldu " + f_p(kE) + " · kaçış " + f_p(kS)
+        justFilled := true
+        if (kDir == -1 and high >= kS) or (kDir == 1 and low <= kS)
+            kLast := "KAÇIŞ ✗"
+            evt   := "doldu ve aynı mumda KAÇIŞ geldi · " + (kDir == 1 ? "sat" : "kapat") + ", retest bekle"
+            kDir  := 0
+            kEnd  := bar_index
+
+if kDir == 1 and not justFilled
+    if low <= kS
+        kLast := kBE ? "kalan başa baş (" + f_beR() + ")" : "KAÇIŞ ✗"
+        evt   := kBE ? "kalan başa baş kapandı (toplam " + f_beR() + ")" : "KAÇIŞ geldi · sat, retest bekle"
+        kDir  := 0
+        kEnd  := bar_index
+    else if high >= kT2
+        kLast := "TP2 ✓"
+        evt   := "TP2 ✓ · pozisyon kapandı"
+        kDir  := 0
+        kEnd  := bar_index
+    else if not kBE and high >= kT1
+        kBE   := true
+        kS    := kE
+        kLast := "TP1 ✓ · stop girişe"
+        evt   := "TP1 ✓ · yarısını sat, stopu girişe çek"
+else if kDir == -1 and not justFilled
+    if high >= kS
+        kLast := kBE ? "kalan başa baş (" + f_beR() + ")" : "KAÇIŞ ✗"
+        evt   := kBE ? "kalan başa baş kapandı (toplam " + f_beR() + ")" : "KAÇIŞ geldi · kapat, retest bekle"
+        kDir  := 0
+        kEnd  := bar_index
+    else if low <= kT2
+        kLast := "TP2 ✓"
+        evt   := "TP2 ✓ · pozisyon kapandı"
+        kDir  := 0
+        kEnd  := bar_index
+    else if not kBE and low <= kT1
+        kBE   := true
+        kS    := kE
+        kLast := "TP1 ✓ · stop girişe"
+        evt   := "TP1 ✓ · yarısını sat, stopu girişe çek"
+
+if barstate.isconfirmed and kDir != 0 and not kBE and nowDir == kDir and nowGeo
+    kS := kDir == -1 ? math.min(kS, nowStop) : math.max(kS, nowStop)
+
+if nowDir != nowDir[1] or touchS or touchL
+    xExt  := na
+    xSent := false
+else
+    xExt := nowDir == 1 ? math.max(nz(xExt, high), high) : math.min(nz(xExt, low), low)
+staleNow = kDir == 0 and nowGeo and nowSide and not na(xExt) and (nowDir == 1 ? xExt >= nowT1 : xExt <= nowT1)
+if barstate.isconfirmed
+    okP = planTf and kDir == 0 and nowGeo and nowSide and not staleNow and not volNow and yonOk and kivOk
+    pDir := okP ? nowDir : 0
+    pE   := okP ? bbMid : na
+    pS   := okP ? nowStop : na
+    pT1  := okP ? nowT1 : na
+    pT2  := okP ? nowT2 : na
+if barstate.isconfirmed and staleNow and not xSent
+    xSent := true
+    if evt == ""
+        evt := "hareket kaçtı · TP1 limit dolmadan görüldü · kovalama"
+
+bgcolor(volNow ? color.new(color.gray, 90) : na, title = "Volatil saat")
+volStart = volNow and not volNow[1]
+
+yonU = pairUse ? (dir5 == 1 and dir15 == 1) : chDir == 1
+yonD = pairUse ? (dir5 == -1 and dir15 == -1) : chDir == -1
+swpU = (str.contains(qEvt, "İKİLİ DİP") and (str.contains(qEvt, "süpürüldü") or str.contains(qEvt, "onaylandı"))) or (pdlSw and not pdlSw[1])
+swpD = (str.contains(qEvt, "İKİLİ TEPE") and (str.contains(qEvt, "süpürüldü") or str.contains(qEvt, "onaylandı"))) or (pdhSw and not pdhSw[1])
+var int bChU = na
+var int bChD = na
+var int bSwU = na
+var int bSwD = na
+var int bYnU = na
+var int bYnD = na
+var int bKvU = na
+var int bKvD = na
+var int bStU = na
+var int bStD = na
+var int donSon = 0
+var int donBar = na
+var bool retDone = false
+kvU = slTurnU or (bbSl > 0 and nz(bbSl[1]) <= 0)        // orta bant aşağıdan/düzden yukarı döndü
+kvD = slTurnD or (bbSl < 0 and nz(bbSl[1]) >= 0)
+if barstate.isconfirmed
+    bChU := bosUp and prevTr == -1 ? bar_index : bChU
+    bChD := bosDn and prevTr == 1 ? bar_index : bChD
+    bSwU := swpU ? bar_index : bSwU
+    bSwD := swpD ? bar_index : bSwD
+    bYnU := yonU and not yonU[1] ? bar_index : bYnU
+    bYnD := yonD and not yonD[1] ? bar_index : bYnD
+    bKvU := kvU ? bar_index : bKvU
+    bKvD := kvD ? bar_index : bKvD
+    bStU := stFlipUp ? bar_index : bStU
+    bStD := stFlipDn ? bar_index : bStD
+f_rc(int b) => not na(b) and bar_index - b <= donW
+f_ad(string a_, string b_) => a_ == "" ? b_ : b_ == "" ? a_ : a_ + " + " + b_
+f_ty(int c_, int y_, int s_, int k_, int t_) => f_ad(f_ad(f_ad(f_ad(f_rc(c_) ? "kırılım" : "", f_rc(t_) ? "ST dönüşü" : ""), f_rc(y_) ? "5/15 yön" : ""), f_rc(s_) ? "süpürme" : ""), f_rc(k_) ? "kıvrılma" : "")
+f_nm(int c_, int y_, int s_, int k_, int t_) => (f_rc(c_) ? 1 : 0) + (f_rc(y_) ? 1 : 0) + (f_rc(s_) ? 1 : 0) + (f_rc(k_) ? 1 : 0) + (f_rc(t_) ? 1 : 0)
+tyU = f_ty(bChU, bYnU, bSwU, bKvU, bStU)
+tyD = f_ty(bChD, bYnD, bSwD, bKvD, bStD)
+donUp = barstate.isconfirmed and planTf and not volNow and f_nm(bChU, bYnU, bSwU, bKvU, bStU) >= 2 and close > bbMid and stUp and donSon != 1
+donDn = barstate.isconfirmed and planTf and not volNow and f_nm(bChD, bYnD, bSwD, bKvD, bStD) >= 2 and close < bbMid and not stUp and donSon != -1
+hiTers = pairUse and (donUp ? dir15 == -1 : dir15 == 1)    // 15dk henüz dönmediyse uyarı
+var array<label> donLb = array.new<label>()
+if donUp or donDn
+    donSon := donUp ? 1 : -1
+    donBar := bar_index
+    retDone := false
+    array.push(donLb, label.new(bar_index, donUp ? low : high, donUp ? "BUY" : "SELL", yloc = donUp ? yloc.belowbar : yloc.abovebar, style = donUp ? label.style_label_up : label.style_label_down, color = color.new(donUp ? cUp : cDn, 10), textcolor = color.white, size = size.tiny, tooltip = (donUp ? tyU : tyD) + (hiTers ? " · 15dk ters, küçük lot" : "") + (donUp ? " · geri çekilme bekle" : " · retest bekle")))
+retS = barstate.isconfirmed and not volNow and donSon == -1 and not retDone and not na(donBar) and bar_index > donBar and bar_index - donBar <= 30 and high >= bbMid and close < bbMid and not stUp
+retL = barstate.isconfirmed and not volNow and donSon == 1 and not retDone and not na(donBar) and bar_index > donBar and bar_index - donBar <= 30 and low <= bbMid and close > bbMid and stUp
+if retS or retL
+    retDone := true
+    array.push(donLb, label.new(bar_index, retL ? low : high, retL ? "BUY ✓" : "SELL ✓", yloc = retL ? yloc.belowbar : yloc.abovebar, style = retL ? label.style_label_up : label.style_label_down, color = color.new(retL ? cUp : cDn, 40), textcolor = color.white, size = size.tiny, tooltip = "retest: orta banda dokundu, red geldi · stop " + f_p(retL ? low - nowBuf * atrV : high + nowBuf * atrV)))
+    alert("Tahtacı " + syminfo.ticker + " · " + (retL ? "BUY ✓ retest" : "SELL ✓ retest") + " · fiyat " + f_p(close) + " · stop " + f_p(retL ? low - nowBuf * atrV : high + nowBuf * atrV), alert.freq_once_per_bar_close)
+if retS or retL or donUp or donDn
+    while array.size(donLb) > (sadeMod ? 8 : 30)
+        label.delete(array.shift(donLb))
+alertcondition(donUp or donDn, "BUY/SELL", "Tahtacı: BUY/SELL — {{ticker}} {{close}}")
+alertcondition(retS or retL, "Retest girişi", "Tahtacı: retest girişi — {{ticker}} {{close}}")
+if donUp or donDn
+    alert("Tahtacı " + syminfo.ticker + " · " + (donUp ? "BUY " + tyU : "SELL " + tyD) + (hiTers ? " · 15dk ters" : "") + " · fiyat " + f_p(close), alert.freq_once_per_bar_close)
+
+plot(showST and stUp ? stV : na, "ST yukarı", cUp, 2, plot.style_linebr)
+plot(showST and not stUp ? stV : na, "ST aşağı", cDn, 2, plot.style_linebr)
+plot(showBB and not sadeMod ? bbUp : na, "BB üst", color.new(color.orange, 65))
+plot(showBB ? bbMid : na, "BB orta", color.new(color.gray, 50))
+plot(showBB and not sadeMod ? bbLo : na, "BB alt", color.new(color.orange, 65))
+projK   = math.min(projBars, bbLen - 1)
+projMid = (math.sum(close, bbLen - projK) + projK * close) / bbLen
+var line  projLn = na
+var label projLb = na
+var box   projBx = na
+if barstate.islast
+    line.delete(projLn)
+    label.delete(projLb)
+    box.delete(projBx)
+    if showBB and projOn and not sadeMod
+        projLn := line.new(bar_index, projMid, bar_index + projK, projMid, color = color.new(color.gray, 20), style = line.style_dotted, width = 2)
+        projBx := box.new(bar_index, math.max(bbMid, projMid), bar_index + projK, math.min(bbMid, projMid), border_color = color.new(color.gray, 100), bgcolor = color.new(color.gray, 88))
+
+planRecent = bar_index > last_bar_index - 100
+plot(trendOn and planRecent and fDir != 0 ? fEntry : na, "Trend giriş", color.gray, 1, plot.style_linebr)
+plot(trendOn and planRecent and fDir != 0 ? fStop : na, "Trend stop", cDn, 1, plot.style_linebr)
+plot(trendOn and planRecent and fDir != 0 ? fT1 : na, "Trend 1R", color.new(cUp, 50), 1, plot.style_linebr)
+plot(trendOn and planRecent and fDir != 0 ? fT2 : na, "Trend 2R", color.new(cUp, 30), 1, plot.style_linebr)
+plot(trendOn and planRecent and fDir != 0 ? fT3 : na, "Trend 3R", cUp, 1, plot.style_linebr)
+plot(tepkiGir and planRecent and rDir != 0 ? rStop : na, "Tepki stop", color.orange, 1, plot.style_linebr)
+plot(tepkiGir and planRecent and rDir != 0 ? rT1 : na, "Tepki TP1", color.aqua, 1, plot.style_linebr)
+plot(tepkiGir and planRecent and rDir != 0 ? rT2 : na, "Tepki TP2", color.new(color.aqua, 40), 1, plot.style_linebr)
+
+plotshape(showBBsig and not sadeMod and (bbLong and skL), "BB AL atlandı", shape.xcross, location.belowbar, color.new(color.gray, 30), size = size.tiny)
+plotshape(showBBsig and not sadeMod and (bbShort and skS), "BB SAT atlandı", shape.xcross, location.abovebar, color.new(color.gray, 30), size = size.tiny)
+plotshape(showPrep and not early and barstate.isconfirmed and prepL, "BB hazırlık AL", shape.circle, location.belowbar, color.new(color.orange, 50), size = size.tiny)
+plotshape(showPrep and not early and barstate.isconfirmed and prepS, "BB hazırlık SAT", shape.circle, location.abovebar, color.new(color.fuchsia, 50), size = size.tiny)
+
+f_join(string a, string b) => a == "" ? b : b == "" ? a : a + "\n" + b
+tUpTxt = tepkiGir ? (slDnD and not slTurnU ? "ALIŞ TEPKİ\nzayıf · trend içi" : "ALIŞ TEPKİ") : tepkiCik and kDir == -1 ? (sadeMod ? "KÂR KORU ↑" : "TEPKİ ↑\nshort kârını koru") : ""
+tDnTxt = tepkiGir ? (slUpD and not slTurnD ? "SATIŞ TEPKİ\nzayıf · trend içi" : "SATIŞ TEPKİ") : tepkiCik and kDir == 1 ? (sadeMod ? "KÂR KORU ↓" : "TEPKİ ↓\nlong kârını koru") : ""
+upT = f_join(f_join(showSTsig and stFlipUp ? "ST▲" : "", showBBsig and bbLong and not skL ? tUpTxt : ""), trendOn and openL ? "ALIŞ TREND" : "")
+dnT = f_join(f_join(showSTsig and stFlipDn ? "ST▼" : "", showBBsig and bbShort and not skS ? tDnTxt : ""), trendOn and openS ? "SATIŞ TREND" : "")
+var array<label> sigLb = array.new<label>()
+if upT != ""
+    array.push(sigLb, label.new(bar_index, low, upT, yloc = yloc.belowbar, style = label.style_label_up, color = (stFlipUp or (trendOn and openL)) ? color.new(cUp, 15) : color.new(color.white, 100), textcolor = (stFlipUp or (trendOn and openL)) ? color.white : color.orange, size = size.tiny))
+if dnT != ""
+    array.push(sigLb, label.new(bar_index, high, dnT, yloc = yloc.abovebar, style = label.style_label_down, color = (stFlipDn or (trendOn and openS)) ? color.new(cDn, 15) : color.new(color.white, 100), textcolor = (stFlipDn or (trendOn and openS)) ? color.white : color.fuchsia, size = size.tiny))
+while array.size(sigLb) > 60
+    label.delete(array.shift(sigLb))
+
+plotshape(showTouch and barstate.isconfirmed and touchS ? bbMid : na, "Orta temas (short)", shape.diamond, location.absolute, cDn, size = size.tiny)
+plotshape(showTouch and barstate.isconfirmed and touchL ? bbMid : na, "Orta temas (long)", shape.diamond, location.absolute, cUp, size = size.tiny)
+
+var array<line>  nLines = array.new<line>()
+var array<label> nLabs  = array.new<label>()
+f_lvl(array<line> ls, array<label> lbs, float y, color c, string t) =>
+    array.push(ls, line.new(bar_index - (sadeMod ? 4 : 15), y, bar_index + 2, y, color = c, style = line.style_dotted, width = 1))
+    array.push(lbs, label.new(bar_index + 2, y, t, style = label.style_label_left, color = color.new(c, 75), textcolor = c, size = size.tiny))
+f_kac(int d, float e, float st) =>
+    "KAÇIŞ " + f_p(st) + " · −%" + f_pct(math.abs(e - st) / e * 100) + (sadeMod ? "" : "\n" + (d == 1 ? "sat" : "kapat") + ", retest bekle")
+f_rr(int d, float e, float r, float t) => r > 0 ? " · " + f_pct(d * (t - e) / r) + "R" : ""
+if barstate.islast
+    while array.size(nLines) > 0
+        line.delete(array.pop(nLines))
+    while array.size(nLabs) > 0
+        label.delete(array.pop(nLabs))
+    if showLines and planTf and kDir != 0
+        kW = kDir == 1 ? "ALIŞ" : "SATIŞ"
+        kR = nz(kR0, math.abs(kT1 - kE))
+        if kBE
+            f_lvl(nLines, nLabs, kE, cDn, kW + " " + f_p(kE) + " · KAÇIŞ girişte\nbaşa baş, risk yok")
+        else
+            f_lvl(nLines, nLabs, kE, color.gray, kW + " doldu ✓ " + f_p(kE))
+            f_lvl(nLines, nLabs, kS, cDn, f_kac(kDir, kE, kS))
+        f_lvl(nLines, nLabs, kT1, cUp, (kBE ? "TP1 ✓ " : "TP1 ") + f_p(kT1) + (sadeMod ? (kBE ? " · stop girişte" : " · ½ sat") : f_rr(kDir, kE, kR, kT1)))
+        f_lvl(nLines, nLabs, kT2, cUp, "TP2 " + f_p(kT2) + f_rr(kDir, kE, kR, kT2))
+    else if showLines and planTf and nowGeo and not (nowSide and yonOk)
+        f_lvl(nLines, nLabs, close, color.new(color.gray, 40), "bekle · " + (not yonOk ? "5dk/15dk ters" : (nowDir == 1 ? "orta bant üstü geri alınsın" : "orta bant altı geri alınsın")))
+    else if showLines and planTf and nowGeo
+        dW = nowDir == -1 ? "SATIŞ" : "ALIŞ"
+        fbIn = fiboOn and fbDir == nowDir and nowEntry <= math.max(fb50, fb786) and nowEntry >= math.min(fb50, fb786)
+        eT = dW + (nowSide ? " limit " : " şimdi ") + f_p(nowEntry) + (fbIn ? " · fibo ✓" : "") + (volNow ? "\nVOLATİL SAAT · giriş yok" : not yonOk ? "\n5dk/15dk ters · bekle" : not kivOk ? "\norta bant dönmedi · bekle" : staleNow ? "\nhareket kaçtı, kovalama" : nowSide ? "\nbekliyor" : "")
+        f_lvl(nLines, nLabs, nowEntry, staleNow ? color.new(color.gray, 55) : color.gray, eT)
+        if not staleNow
+            f_lvl(nLines, nLabs, nowStop, cDn, f_kac(nowDir, nowEntry, nowStop))
+            f_lvl(nLines, nLabs, nowT1, cUp, "TP1 " + f_p(nowT1) + (sadeMod ? " · ½ sat" : f_rr(nowDir, nowEntry, nowRisk, nowT1)))
+            f_lvl(nLines, nLabs, nowT2, cUp, "TP2 " + f_p(nowT2) + f_rr(nowDir, nowEntry, nowRisk, nowT2))
+
+var array<label> zLabs = array.new<label>()
+f_clash(array<float> lv, float y) =>
+    bool c = false
+    if array.size(lv) > 0
+        for i = 0 to array.size(lv) - 1
+            if math.abs(array.get(lv, i) - y) < 1.0 * atrV
+                c := true
+    c
+f_zlab(array<label> lbs, array<box> arr, string t, color c, array<float> lv) =>
+    if array.size(arr) > 0
+        for i = 0 to array.size(arr) - 1
+            b = array.get(arr, i)
+            y = (box.get_top(b) + box.get_bottom(b)) / 2
+            if not f_clash(lv, y)
+                array.push(lbs, label.new(bar_index + 2, y, t, style = label.style_label_left, color = color.new(color.white, 100), textcolor = c, size = size.tiny))
+f_free(array<float> placed, float y0) =>
+    offs = array.from(0.0, -1.0, 1.0, -2.0, 2.0)
+    float res = na              // yer yoksa na → yazı çizilmez
+    for k = 0 to 4
+        y = y0 + array.get(offs, k) * 1.3 * atrV
+        bool hit = false
+        if array.size(placed) > 0
+            for j = 0 to array.size(placed) - 1
+                if math.abs(array.get(placed, j) - y) < 1.2 * atrV
+                    hit := true
+        if not hit
+            res := y
+            break
+    res
+f_olab(array<label> lbs, array<box> arr, array<float> sc, array<int> tc, array<bool> ins, string t, color c, array<float> lv, array<float> placed, bool isBull) =>
+    if array.size(arr) > 0
+        for i = 0 to array.size(arr) - 1
+            b = array.get(arr, i)
+            y = (box.get_top(b) + box.get_bottom(b)) / 2
+            inC = array.get(ins, i)
+            inn = isBull ? low <= box.get_top(b) : high >= box.get_bottom(b)       // canlı: mum kapanmadan da göster
+            tt = array.get(tc, i) + (inn and not inC ? 1 : 0)
+            g = f_guc(array.get(sc, i), tt - (inn ? 1 : 0))
+            gT = g >= 60 ? "güçlü" : g >= 35 ? "orta" : "zayıf"
+            vT = inn ? str.tostring(tt) + ". test" : tt == 0 ? "taze" : str.tostring(tt) + " temas"
+            yy = f_free(placed, y)
+            if not na(yy)
+                array.push(placed, yy)
+                array.push(lbs, label.new(bar_index + 2, yy, showGuc ? t + "\n" + gT + " · " + vT : t, style = label.style_label_left, color = color.new(color.white, 100), textcolor = c, size = size.tiny))
+f_flab(array<label> lbs, array<box> arr, array<float> lv, array<float> placed) =>
+    if array.size(arr) > 0
+        for i = 0 to array.size(arr) - 1
+            b = array.get(arr, i)
+            top = box.get_top(b)
+            bot = box.get_bottom(b)
+            y = (top + bot) / 2
+            inside = close <= top and close >= bot
+            sup = y < close
+            t = inside ? "boşluk · fiyat içinde" : sup ? "boşluk · destek" : "boşluk · direnç"
+            tc = inside ? cMu : sup ? cUp : cDn
+            yy = f_free(placed, y)
+            if not na(yy)
+                array.push(placed, yy)
+                array.push(lbs, label.new(bar_index + 2, yy, t, style = label.style_label_left, color = color.new(color.white, 100), textcolor = color.new(tc, 30), size = size.tiny))
+var array<line> pdLns = array.new<line>()
+if barstate.islast
+    while array.size(pdLns) > 0
+        line.delete(array.pop(pdLns))
+    while array.size(zLabs) > 0
+        label.delete(array.pop(zLabs))
+    lv = array.new<float>()
+    if showLines and planTf and kDir != 0
+        array.push(lv, kE)
+        array.push(lv, kS)
+        array.push(lv, kT1)
+        array.push(lv, kT2)
+    else if showLines and planTf and nowGeo
+        array.push(lv, nowEntry)
+        if not staleNow
+            array.push(lv, nowStop)
+            array.push(lv, nowT1)
+            array.push(lv, nowT2)
+    if not sadeMod
+        placed = array.new<float>()
+        if array.size(lv) > 0
+            for i = 0 to array.size(lv) - 1
+                array.push(placed, array.get(lv, i))
+        if showBB and projOn
+            yP = f_free(placed, projMid)
+            if not na(yP)
+                array.push(placed, yP)
+                array.push(zLabs, label.new(bar_index + 2, yP, "orta " + str.tostring(projK) + " mum sonra ~" + f_p(projMid), style = label.style_label_left, color = color.new(color.white, 100), textcolor = color.new(color.gray, 10), size = size.tiny))
+        f_olab(zLabs, obBear, obBearS, obBearT, obBearIn, "SATIŞ BÖLGESİ", color.new(cDn, 10), array.new<float>(), placed, false)
+        f_olab(zLabs, obBull, obBullS, obBullT, obBullIn, "ALIŞ BÖLGESİ", color.new(cUp, 10), array.new<float>(), placed, true)
+        f_flab(zLabs, fvBull, array.new<float>(), placed)
+        f_flab(zLabs, fvBear, array.new<float>(), placed)
+        if pdOn and planTf
+            for j = 0 to 1
+                yv = j == 0 ? pdH : pdL
+                if not na(yv) and math.abs(yv - close) < 8 * atrV
+                    array.push(pdLns, line.new(bar_index - 30, yv, bar_index + 2, yv, color = color.new(color.orange, 45), style = line.style_dotted))
+                    yq = f_free(placed, yv)
+                    if not na(yq)
+                        array.push(placed, yq)
+                        array.push(zLabs, label.new(bar_index + 2, yq, (j == 0 ? "dün tepe " : "dün dip ") + f_p(yv), style = label.style_label_left, color = color.new(color.white, 100), textcolor = color.new(color.orange, 20), size = size.tiny))
+        if fiboOn and fbDir != 0
+            fbItems = array.from(fb50, fb127, fb162)
+            fbNames = array.from("fibo 0,5 · ", "fibo 1,272 · ", "fibo 1,618 · ")
+            nI = fiboExt ? 3 : 1
+            for i = 0 to nI - 1
+                y0 = array.get(fbItems, i)
+                yy = f_free(placed, y0)
+                if na(yy)
+                    continue
+                array.push(placed, yy)
+                array.push(zLabs, label.new(bar_index + 2, yy, array.get(fbNames, i) + f_p(y0), style = label.style_label_left, color = color.new(color.white, 100), textcolor = color.new(cFb, 10), size = size.tiny))
+
+f_ovl(array<box> arr, float top, float bot) =>
+    bool hit = false
+    if array.size(arr) > 0
+        for i = 0 to array.size(arr) - 1
+            b = array.get(arr, i)
+            if box.get_top(b) >= bot and box.get_bottom(b) <= top
+                hit := true
+    hit
+fbCT = math.max(fb50, fb786)       // çakışma: sığ + altın bölgenin tamamı
+fbCB = math.min(fb50, fb786)
+fbObHit  = fbDir == 1 ? f_ovl(obBull, fbCT, fbCB) : fbDir == -1 ? f_ovl(obBear, fbCT, fbCB) : false
+fbFvHit  = fbDir == 1 ? f_ovl(fvBull, fbCT, fbCB) : fbDir == -1 ? f_ovl(fvBear, fbCT, fbCB) : false
+fbMidHit = fbDir != 0 and ((bbMid <= fbCT + 0.2 * atrV and bbMid >= fbCB - 0.2 * atrV) or (htfUse and hMid <= fbCT + 0.2 * atrV and hMid >= fbCB - 0.2 * atrV))
+fbConf   = (fbObHit ? (fbDir == 1 ? "alış bölgesi" : "satış bölgesi") : "") + (fbFvHit ? ((fbObHit ? " + " : "") + "boşluk") : "") + (fbMidHit ? (((fbObHit or fbFvHit) ? " + " : "") + "orta bant") : "")
+var array<line>  fbLns = array.new<line>()
+var array<label> fbLbs = array.new<label>()
+var box fbBx = na
+var box fbBx2 = na
+if barstate.islast
+    while array.size(fbLns) > 0
+        line.delete(array.pop(fbLns))
+    while array.size(fbLbs) > 0
+        label.delete(array.pop(fbLbs))
+    box.delete(fbBx)
+    box.delete(fbBx2)
+    if fiboOn and fbDir != 0 and not sadeMod
+        xR = bar_index + 2
+        array.push(fbLns, line.new(fbAb, fbA, fbBb, fbB, color = color.new(cFb, 35), style = line.style_dashed, width = 2))
+        array.push(fbLbs, label.new(fbAb, fbA, "fibo " + f_p(fbA), style = fbDir == 1 ? label.style_label_up : label.style_label_down, color = color.new(cFb, 20), textcolor = color.white, size = size.tiny))
+        array.push(fbLbs, label.new(fbBb, fbB, "fibo " + f_p(fbB), style = fbDir == 1 ? label.style_label_down : label.style_label_up, color = color.new(cFb, 20), textcolor = color.white, size = size.tiny))
+        bTxt = fbConf != "" ? "altın ✓" : "altın"
+        fbBx := box.new(fbBb, fbTop, xR, fbBot, border_color = color.new(cFb, fbConf != "" ? 30 : 70), bgcolor = color.new(cFb, fbConf != "" ? 80 : 90), text = bTxt, text_size = size.tiny, text_color = color.new(cFb, 10), text_halign = text.align_right, text_valign = text.align_center)
+        array.push(fbLns, line.new(fbBb, fb50, xR, fb50, color = color.new(cFb, 45), style = line.style_dotted))
+        fbBx2 := box.new(fbBb, math.max(fb50, fb618), xR, math.min(fb50, fb618), border_color = color.new(cFb, 85), bgcolor = color.new(cFb, 95), text = "sığ", text_size = size.tiny, text_color = color.new(cFb, 40), text_halign = text.align_right, text_valign = text.align_center)
+        array.push(fbLns, line.new(fbBb, fb705, xR, fb705, color = color.new(cFb, 30), style = line.style_dotted))
+        array.push(fbLns, line.new(fbBb, fb382, xR, fb382, color = color.new(cFb, 65), style = line.style_dotted))
+        if fiboExt
+            array.push(fbLns, line.new(fbBb, fb127, xR, fb127, color = color.new(cFb, 35), style = line.style_dashed))
+            array.push(fbLns, line.new(fbBb, fb162, xR, fb162, color = color.new(cFb, 35), style = line.style_dashed))
+
+alertcondition(stFlipUp or stFlipDn, "ST döndü", "Tahtacı: Supertrend yön değiştirdi — {{ticker}} {{close}}")
+alertcondition(not volNow and ((bbShort and not skS and (tepkiGir or (tepkiCik and kDir == 1))) or (bbLong and not skL and (tepkiGir or (tepkiCik and kDir == -1)))), "BB tepki", "Tahtacı: Bollinger tepki sinyali — {{ticker}} {{close}}")
+alertcondition(barstate.isconfirmed and not volNow and (touchS or touchL), "Orta bant teması", "Tahtacı: orta banda temas, trend yönünde red — {{ticker}} {{close}}")
+alertcondition(trendOn and not volNow and (openL or openS), "SMC plan", "Tahtacı: yeni TREND planı kilitlendi — {{ticker}} {{close}}")
+if barstate.isconfirmed == false and volStart and timeframe.isintraday
+    alert("Tahtacı " + syminfo.ticker + " · ⚠ VOLATİL SAAT başladı (ABD veri / açılış) · yeni giriş yok, açık pozisyonun stopunu kontrol et", alert.freq_once_per_bar)
+if qEvt != ""
+    alert("Tahtacı " + syminfo.ticker + " · " + qEvt + " · fiyat " + f_p(close), alert.freq_once_per_bar_close)
+if evt != ""
+    alert("Tahtacı " + syminfo.ticker + " · " + evt + " · fiyat " + f_p(close), alert.freq_once_per_bar_close)
+
+var table dash = na
+if showDash and na(dash)
+    dash := table.new(dashPos == "Sağ alt" ? position.bottom_right : dashPos == "Sol alt" ? position.bottom_left : dashPos == "Orta üst" ? position.top_center : position.top_right, 4, 19, border_width = 1, border_color = cBd)
+if showDash and barstate.islast and viewMode == "Tam"
+    table.clear(dash, 0, 0, 3, 18)
+    f_c(dash, 0, 0, "TSMC v2.8.43", cTx)
+    f_c(dash, 1, 0, f_decTxt(dec, score), dec == 1 ? cUp : dec == -1 ? cDn : cMu)
+    f_c(dash, 2, 0, "skor " + str.tostring(score, "+0;-0"), cMu)
+    f_c(dash, 3, 0, "RS " + f_pc(rs), rs >= 0 ? cUp : cDn)
+
+    tState = fDir == 1 ? "LONG aktif" : fDir == -1 ? "SHORT aktif" : (longSetup or shortSetup) ? "yeni kırılım bekleniyor" : blockS ? "SAT · ucuz bölge" : blockL ? "AL · pahalı bölge" : "kurulum yok"
+    tSub   = fDir != 0 ? "en iyi " + str.tostring(fBest, "0.0") + "R" + (fBE ? " · BE" : "") : (fLast == "" ? "" : "son: " + fLast)
+    tX     = fDir == 0 and (blockS or blockL) ? "bekle → " + f_p(denge) : fDir == 0 and not na(fBest) ? "son en iyi " + str.tostring(fBest, "0.0") + "R" : ""
+    f_c(dash, 0, 1, "TREND", cTx)
+    f_c(dash, 1, 1, tState, fDir == 1 ? cUp : fDir == -1 ? cDn : (blockS or blockL) ? color.orange : cMu)
+    f_c(dash, 2, 1, tSub, str.contains(tSub, "✗") ? cDn : str.contains(tSub, "✓") ? cUp : cMu)
+    f_c(dash, 3, 1, tX, (blockS or blockL) ? color.orange : cMu)
+
+    stopPct = fRisk / fEntry * 100
+    f_c(dash, 0, 2, "Giriş · Stop", cTx)
+    f_c(dash, 1, 2, f_p(fDir != 0 ? fEntry : na), cTx)
+    f_c(dash, 2, 2, f_p(fDir != 0 ? fStop : na), cDn)
+    f_c(dash, 3, 2, fDir != 0 ? str.tostring(stopPct, "0.0") + "%" + (stopPct > maxStop ? " ⚠" : "") : "", stopPct > maxStop ? color.orange : cMu)
+
+    f_c(dash, 0, 3, "1R · 2R · 3R", cTx)
+    f_c(dash, 1, 3, f_p(fDir != 0 ? fT1 : na), cUp)
+    f_c(dash, 2, 3, f_p(fDir != 0 ? fT2 : na), cUp)
+    f_c(dash, 3, 3, f_p(fDir != 0 ? fT3 : na), cUp)
+
+    f_c(dash, 0, 4, "Limit · Likidite", cTx)
+    f_c(dash, 1, 4, f_p(fDir != 0 ? fLim : na), cTx)
+    f_c(dash, 2, 4, fDir != 0 and not na(fLim) ? "stop " + f_p(fLimS) : "–", cMu)
+    f_c(dash, 3, 4, f_p(fDir != 0 ? fLiq : na), cTx)
+
+    rState = rDir == -1 ? "SHORT aktif" : rDir == 1 ? "LONG aktif" : "sinyal bekleniyor"
+    rSub   = rDir != 0 ? "en iyi " + str.tostring(rBest, "0.0") + "R" + (rBE ? " · TP1 ✓" : "") : (rLast == "" ? "" : "son: " + rLast)
+    f_c(dash, 0, 5, "TEPKİ (BB)", color.orange)
+    f_c(dash, 1, 5, rState, rDir == 1 ? cUp : rDir == -1 ? cDn : cMu)
+    f_c(dash, 2, 5, rSub, str.contains(rSub, "✗") ? cDn : str.contains(rSub, "✓") ? cUp : cMu)
+    f_c(dash, 3, 5, "", cMu)
+
+    rPct = rRisk / rEntry * 100
+    f_c(dash, 0, 6, "Giriş · Stop", cTx)
+    f_c(dash, 1, 6, f_p(rDir != 0 ? rEntry : na), cTx)
+    f_c(dash, 2, 6, f_p(rDir != 0 ? rStop : na), cDn)
+    f_c(dash, 3, 6, rDir != 0 ? str.tostring(rPct, "0.0") + "%" + (rPct > maxStop ? " ⚠" : "") : "", rDir != 0 and rPct > maxStop ? color.orange : cMu)
+
+    f_c(dash, 0, 7, "TP1 · TP2", cTx)
+    f_c(dash, 1, 7, f_p(rDir != 0 ? rT1 : na), cUp)
+    f_c(dash, 2, 7, f_p(rDir != 0 ? rT2 : na), cUp)
+    f_c(dash, 3, 7, rDir != 0 ? "TP3: ST dönüşü" : (early ? "mod: erken" : not na(armSBar) ? "short hazır · orta " + f_p(bbMid) : not na(armLBar) ? "long hazır · orta " + f_p(bbMid) : "mod: onaylı"), (not na(armSBar) or not na(armLBar)) and rDir == 0 ? color.orange : cMu)
+
+    dirTag = htfUse ? htfTxt : "ST"
+    nowLbl = nowDir == -1 ? "ŞİMDİ SHORT (" + dirTag + "↓)" : "ŞİMDİ LONG (" + dirTag + "↑)"
+    nowCol = nowDir == -1 ? cDn : cUp
+    barsAgo = na(tBar) ? na : bar_index - tBar
+    zoneTxt = htfUse and chDir != nowDir ? "DÜZELTME BÖLGESİ · " + (nowDir == -1 ? "sat" : "al") : "GİRİŞ BÖLGESİNDE"
+    nowMsg = beyond ? (htfUse ? "işlem yok · " + htfTxt + " orta bandı geri alındı" : "ST kırılıyor · bekle") : not nowGeo ? (nowRisk <= 0 ? "limit kaçışın ötesinde · bekle" : "geçersiz · stop çok dar (< " + str.tostring(minRiskAtr) + " ATR)") : nowZone ? zoneTxt : (touchS or touchL) ? "orta banda değdi ✓" : not na(barsAgo) ? "limit bekliyor · son temas " + f_p(tLvl) + " (" + str.tostring(barsAgo) + " mum)" : "limit bekliyor"
+    msgCol = not nowGeo ? color.orange : (nowZone or touchS or touchL) ? nowCol : cMu
+    f_c(dash, 0, 8, nowLbl, nowCol)
+    f_c(dash, 1, 8, nowGeo ? (nowSide ? "limit " : "şimdi ") + f_p(nowEntry) : "–", nowZone ? nowCol : cTx)
+    f_c(dash, 2, 8, "stop " + f_p(nowGeo ? nowStop : na), cDn)
+    f_c(dash, 3, 8, nowGeo ? str.tostring(nowPct, "0.0") + "%" + (nowPct > maxStop ? " ⚠" : "") : "–", nowGeo and nowPct > maxStop ? color.orange : cMu)
+
+    f_c(dash, 0, 9, "TP1 · TP2", cTx)
+    f_c(dash, 1, 9, f_p(nowGeo ? nowT1 : na), cUp)
+    f_c(dash, 2, 9, f_p(nowGeo ? nowT2 : na), cUp)
+    f_c(dash, 3, 9, nowMsg, msgCol)
+
+    hCol = hDir == 1 ? cUp : cDn
+    f_c(dash, 0, 10, "Üst periyot " + htfTxt, htfOn ? cTx : cMu)
+    f_c(dash, 1, 10, (hDir == 1 ? "ST↑ " : "ST↓ ") + f_p(hSt), hCol)
+    f_c(dash, 2, 10, "orta " + f_p(hMid), cTx)
+    f_c(dash, 3, 10, not htfOn ? "kural kapalı" : chDir == hDir ? "alt ST uyumlu ✓" : "alt ST ters · düzeltme = " + (nowDir == -1 ? "sat" : "al") + " fırsatı", not htfOn ? cMu : chDir == hDir ? cUp : color.orange)
+
+    zTxt = pos > 0.55 ? "PAHALI" : pos < 0.45 ? "UCUZ" : "DENGE"
+    f_c(dash, 0, 11, "Bölge · ST", cTx)
+    f_c(dash, 1, 11, zTxt + " " + str.tostring(pos * 100, "0") + "%", pos > 0.55 ? cDn : pos < 0.45 ? cUp : cMu)
+    f_c(dash, 2, 11, stUp ? "ST YUKARI" : "ST AŞAĞI", stUp ? cUp : cDn)
+    f_c(dash, 3, 11, f_p(stV), cTx)
+
+    cTR = fDir != 0 and rDir != 0 and fDir != rDir
+    cRN = rDir != 0 and nowGeo and rDir != nowDir
+    cTN = fDir != 0 and nowGeo and fDir != nowDir
+    conf = cTR or cRN or cTN
+    uTxt = (cTR ? "TREND↔TEPKİ " : "") + (cRN ? "TEPKİ↔ŞİMDİ " : "") + (cTN ? "TREND↔ŞİMDİ" : "")
+    f_c(dash, 0, 12, "Uyum", cTx)
+    f_c(dash, 1, 12, conf ? "ters: " + uTxt : "çelişki yok", conf ? color.orange : cMu)
+    f_c(dash, 2, 12, fbDir != 0 ? "fibo altın " + f_p(fbBot) + "–" + f_p(fbTop) : "fibo yok", fbDir != 0 ? cFb : cMu)
+    f_c(dash, 3, 12, fbDir != 0 ? (fbConf != "" ? "çakışma: " + fbConf + " ✓" : "çakışma yok") : "", fbConf != "" ? cFb : cMu)
+
+    if showLvl
+        f_c(dash, 0, 13, "RSI · ATR", cTx)
+        f_c(dash, 1, 13, str.tostring(rsiV, "0.0"), cTx)
+        f_c(dash, 2, 13, f_p(atrV), cTx)
+        f_c(dash, 3, 13, str.tostring(atrV / close * 100, "0.0") + "%", cMu)
+
+        f_c(dash, 0, 14, "Denge", cTx)
+        f_c(dash, 1, 14, f_p(denge), cTx)
+        f_c(dash, 2, 14, f_pc((close / denge - 1) * 100), cMu)
+        f_c(dash, 3, 14, "", cMu)
+
+        f_c(dash, 0, 15, "Dün T / D", cTx)
+        f_c(dash, 1, 15, f_p(pdH), cTx)
+        f_c(dash, 2, 15, f_p(pdL), cTx)
+        f_c(dash, 3, 15, "", cMu)
+
+        f_c(dash, 0, 16, "Bu hafta T / D", cTx)
+        f_c(dash, 1, 16, f_p(wH), cTx)
+        f_c(dash, 2, 16, f_p(wL), cTx)
+        f_c(dash, 3, 16, "", cMu)
+
+        f_c(dash, 0, 17, "Geçen hafta T / D", cTx)
+        f_c(dash, 1, 17, f_p(pwH), cTx)
+        f_c(dash, 2, 17, f_p(pwL), cTx)
+        f_c(dash, 3, 17, "", cMu)
+
+        f_c(dash, 0, 18, "Günlük açılış", cTx)
+        f_c(dash, 1, 18, f_p(dOp), cTx)
+        f_c(dash, 2, 18, f_pc((close / dOp - 1) * 100), cMu)
+        f_c(dash, 3, 18, "", cMu)
+
+f_ar(int d) => d == 1 ? "↑" : "↓"
+ptAuto = str.contains(syminfo.ticker, "XAU") ? 100.0 : str.contains(syminfo.ticker, "XAG") ? 5000.0 : (str.contains(syminfo.ticker, "NAS") or str.contains(syminfo.ticker, "US100") or str.contains(syminfo.ticker, "NDX") or str.contains(syminfo.ticker, "USTEC") or str.contains(syminfo.ticker, "NQ")) ? 20.0 : (str.contains(syminfo.ticker, "DE40") or str.contains(syminfo.ticker, "GER") or str.contains(syminfo.ticker, "DAX")) ? 25.0 : 1.0
+ptV = ptIn > 0 ? ptIn : ptAuto
+f_lot(float rPts) => rPts > 0 ? math.floor(kasa * riskP / 100 / (rPts * ptV) * 100) / 100 : na
+if showDash and barstate.islast and viewMode == "Mini"
+    table.clear(dash, 0, 0, 3, 18)
+    geoP  = nowGeo and planTf
+    pos_  = kDir != 0
+    mDir  = pos_ ? kDir : nowDir
+    mCol  = mDir == -1 ? cDn : cUp
+    yTag  = pairUse ? "5+15dk" : htfUse ? f_tfTxt(htf) : "ST"
+    mLbl  = pos_ ? (kDir == 1 ? "LONG açık" : "SHORT açık") : (nowDir == -1 ? "SATIŞ (" : "ALIŞ (") + yTag + f_ar(nowDir) + ")"
+    rPts  = pos_ ? math.abs(kE - kS) : geoP ? nowRisk : na
+    rPct  = pos_ ? rPts / kE * 100 : geoP ? nowPct : na
+    lotV  = f_lot(pos_ ? nz(kR0, rPts) : rPts)
+    lotUsd = na(lotV) ? na : lotV * (pos_ ? nz(kR0, rPts) : rPts) * ptV
+    curR  = pos_ and nz(kR0) > 0 ? (close - kE) * kDir / kR0 : na
+    mTouch = touchS or touchL
+    mZone = htfUse and chDir != nowDir ? "DÜZELTME · " + (nowDir == -1 ? "sat" : "al") : "GİRİŞ BÖLGESİ"
+    mMsg  = not planTf ? "büyük periyot · yalnız harita" : pos_ and na(curR) ? "pozisyon açık" : pos_ ? (curR >= 0 ? "+" : "") + f_pct(curR) + "R · TP1'e " + f_p(math.abs(kT1 - close)) + (kBE ? " · stop girişte" : "") : volNow ? "VOLATİL SAAT · giriş yok" : not yonOk ? "5dk/15dk ters · bekle" : beyond ? "işlem yok" : not geoP ? (nowRisk <= 0 ? "limit kaçışın ötesinde" : "geçersiz") : not kivOk ? "orta bant dönmedi · bekle" : staleNow ? "hareket kaçtı · kovalama" : nowZone ? "bekle · orta bant " + (nowDir == 1 ? "üstü" : "altı") + " geri alınsın" : mTouch ? "orta banda değdi ✓" : "limit bekliyor"
+    f_c(dash, 0, 0, mLbl, mCol)
+    f_c(dash, 1, 0, pos_ ? "giriş " + f_p(kE) : geoP and nowSide ? "limit " + f_p(nowEntry) : geoP ? "bekle" : "–", staleNow and not pos_ ? cMu : cTx)
+    f_c(dash, 2, 0, "kaçış " + f_p(pos_ ? kS : geoP ? nowStop : na) + (pos_ and kBE ? " (giriş)" : ""), cDn)
+    f_c(dash, 3, 0, na(rPct) ? "–" : "%" + f_pct(rPct) + (rPct > maxStop ? " ⚠" : ""), not na(rPct) and rPct > maxStop ? color.orange : cMu)
+    f_c(dash, 0, 1, mMsg, pos_ ? (nz(curR) >= 0 ? cUp : cDn) : volNow or not yonOk or not kivOk ? color.orange : staleNow ? cMu : (nowZone or mTouch) and geoP ? mCol : color.orange)
+    f_c(dash, 1, 1, "TP1 " + f_p(pos_ ? kT1 : geoP ? nowT1 : na) + (pos_ and kBE ? " ✓" : ""), staleNow and not pos_ ? cMu : cUp)
+    f_c(dash, 2, 1, "TP2 " + f_p(pos_ ? kT2 : geoP ? nowT2 : na), staleNow and not pos_ ? cMu : cUp)
+    f_c(dash, 3, 1, na(lotV) ? "lot –" : lotV <= 0 ? "lot < 0,01 · stop geniş" : "lot " + f_pct2(lotV) + " · " + str.tostring(math.round(lotUsd)) + "$ risk", cTx)
+    f_c(dash, 0, 2, pairUse ? "5dk " + f_ar(dir5) + " · 15dk " + f_ar(dir15) + (yonOk ? " ✓" : " · ters") : htfSame ? "Üst = grafik · " + (stUp ? "YUKARI" : "AŞAĞI") : f_tfTxt(htf) + " yön: " + (hDir == 1 ? "YUKARI" : "AŞAĞI"), pairUse ? (yonOk ? mCol : color.orange) : hDir == 1 ? cUp : cDn)
+    f_c(dash, 1, 2, htfUse ? f_tfTxt(htf) + " " + f_ar(hDir) + " · orta " + f_p(hMid) + (pairUse ? " (hedef)" : "") : "kaçış ST " + f_p(stV), cTx)
+    f_c(dash, 2, 2, "eğim: " + slTxt, (slTurnD or slTurnU) ? color.orange : slUpD ? cUp : slDnD ? cDn : cMu)
+    f_c(dash, 3, 2, fiboOn and fbDir != 0 ? "fibo altın " + f_p(fbBot) + "–" + f_p(fbTop) + (fbConf != "" ? " ✓" : "") : not na(qTgtD) ? "ikili hedef ↓ " + f_p(qTgtD) : not na(qTgtU) ? "ikili hedef ↑ " + f_p(qTgtU) : not na(eqhLvl) ? "ikili tepe " + f_p(eqhLvl) : not na(eqlLvl) ? "ikili dip " + f_p(eqlLvl) : "", fiboOn and fbDir != 0 ? cFb : cMu)
+    if trendOn or tepkiGir
+        mC = (trendOn and fDir != 0 and ((pos_ and fDir != kDir) or (geoP and fDir != nowDir))) or (tepkiGir and rDir != 0 and ((pos_ and rDir != kDir) or (geoP and rDir != nowDir))) or (trendOn and tepkiGir and fDir != 0 and rDir != 0 and fDir != rDir)
+        f_c(dash, 0, 3, trendOn ? "TREND: " + (fDir == 1 ? "alış" : fDir == -1 ? "satış" : "yok") : "", fDir == 1 ? cUp : fDir == -1 ? cDn : cMu)
+        f_c(dash, 1, 3, tepkiGir ? "TEPKİ: " + (rDir == 1 ? "alış" : rDir == -1 ? "satış" : "yok") : "", rDir == 1 ? cUp : rDir == -1 ? cDn : cMu)
+        f_c(dash, 2, 3, mC ? "çelişki var" : "yönler uyumlu", mC ? color.orange : cMu)
+        f_c(dash, 3, 3, "", cMu)
