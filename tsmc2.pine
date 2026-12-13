@@ -1,6 +1,6 @@
 //@version=6
-// Tahtacı SMC v2.8.43 — ajan hakemliği: TP1 likiditenin 0,1 ATR önünde (dolmadan dönmesin) · TP2 = fibo 1,272 ile TP1+1R'den YAKIN olanı (fibo yoksa TP1+1R) · 1,618 hedef olarak kullanılmaz · v2.8.42: TP1 likiditesi son 1 günün tepesi/dibi (≈96 mum 15dk, 288 mum 5dk; en çok 300) · TP2 = aynı yönde fibo 1,272 (TP1 ötesindeyse), yoksa TP1+1R / bant · v2.8.41: stop en az 1 ATR (gürültüye takılmaz) · TP1 = son 30 mumun tepesi/dibi (likidite), en az 1R en çok 3R · TP2 = TP1 + 1R ya da karşı bant (hangisi uzaksa) · v2.8.40: volatil saatte BUY/SELL çizilmez; şartlar sürüyorsa şerit bitince ilk mumda çıkar (soluk etiket yok) · v2.8.39: volatil saatte soluk BUY/SELL · retest girişi volatil saatte çıkmaz · v2.8.38: BUY / SELL (küçük) · olaylara grafik ST dönüşü eklendi, kıvrılma = orta bant eğiminin işaret değiştirmesi · retest işareti: SELL/BUY sonrası orta banda ilk dokunup red = SELL ✓ / BUY ✓ + alarm · 15dk ters ise açıklamada küçük lot uyarısı · v2.8.37: DÖNÜŞ etiketi tek satır ve küçük (nedenler dokununca görünür) · TP2 en az 2R (TP1 ile üst üste binmez) · sade modda biten ikili hedef yazıları silinir · v2.8.36: kıvrılma şartı sıkı: short limit için orta bant düz/aşağı (eğim ≤ 0), long için düz/yukarı (≥ 0) · DÖNÜŞ etiketinde "retest bekle" / "geri çekilme bekle" (kırılım mumunda kovalanmaz) · v2.8.35: "şimdi al" kaldırıldı: fiyat orta bandın ters tarafındaysa plan yok, "bekle · orta bant geri alınsın" · 5dk/15dk ters iken plan çizgisi yok, yalnız bekle yazısı · kaçış: son 10 mumun dibi/tepesi (yakın stop), üst orta bant/ST yalnız daha yakınsa · v2.8.34: DÖNÜŞ kuralı: kırılım ön şart değil; son N mumda 4 olaydan (kırılım · 5/15 yön birleşmesi · süpürme · orta bant kıvrılması) en az 2 + mum orta bandın doğru tarafında · etikette nedenler · v2.8.33: SADE MOD (varsayılan açık): yalnız dönüş · giriş · çıkış — OB/FVG kutuları, ikili/süpürme yazıları, fibo çizimleri, dış bantlar, tahmini orta bant, sağ kenar bölge yazıları gizli (hesaplar çalışır) · birleşik DÖNÜŞ ↑/↓ (CHoCH + süpürme / 5-15 yön / kıvrılma teyidi, yön başına bir kez, alarm) · kısa plan yazıları (TP1 ½ sat, limit fibo ✓) · TEPKİ → KÂR KORU · v2.8.32: plan/dolum, volatil şerit ve dünkü tepe/dip yalnız 1 saat ve altı grafikte (4s/günlük yalnız harita) · işlem yokken negatif yüzde yok · ikili onay/hedef yazıları küçük · lot < 0,01 uyarısı · v2.8.31: denetim toplu sürüm: yön 5dk+15dk (1s/4s yalnız hedef/çıkış) · orta bant kıvrılmadan ters limit yok · TREND kapalı, TEPKİ çıkış uyarısı (ayarla açılır) · süpürme/erken giriş yalnız ST yönünde · fibo: dönüşte tüm bacak / devamda son geri çekilme, yön dönünce de çizilir, 0,382 · 0,705 · sığ bölge · lot hesabı · dünkü tepe/dip süpürmesi · 3 satır panel · panel yüzde/başlık/çelişki düzeltmeleri · biten planlara kapanış etiketi · gerçek R · sağ kenar yazıları yer yoksa çizilmez · v2.8.30: geçmiş fiboların altın bölgesi soluk kalır (geri dönük test) · yazı kaydırma en çok 2 adım, aşağı/yukarı (yazı çizgisinden kopmaz) · v2.8.29: fibo başlangıç/bitiş noktaları grafikte ve panelde · sağ kenar yazı aralığı genişledi (iki satırlık yazılar çakışmaz) · v2.8.28: fibo itkisi son ters kırılımdan bu yana en dip/tepe (tüm bacak) · sağ kenar yazıları plan, tahmini orta bant ve bölge yazılarıyla çakışmaz · v2.8.27: ikili: iki tepe/dip arası en az 12 mum (yan yana mumlar sayılmaz) · süpürme girişi (giriş + stop yazısı, alarm) · ikili onayda erken giriş stopu · R yazısı gerçek riskten · orta bant eğimi (panel + trend içi tepki "zayıf") · v2.8.26: fibo: yalnız büyük itki (3 ATR) · fibo yazıları sağ kenarda, diğer yazılarla çakışmaz · kutuda kısa yazı · panel fibo satırı logodan uzak · v2.8.25: otomatik fibo (sadece görsel): son kırılım itkisine tek set · altın bölge 0,618–0,786 · 0,5 · uzantı 1,272 / 1,618 · bölge/orta bant çakışması · v2.8.24: pozisyon açıkken panel "limit bekliyor" yerine pozisyon durumunu yazar · v2.8.23: sade görünüm: çift üçgenler kaldırıldı · ST yazısı/hazırlık noktası/temas elması varsayılan kapalı · plan çizgileri son 100 mum · kutu ve bantlar daha saydam · v2.8.22: bağımsız inceleme düzeltmeleri: dolum fitille (limit gerçekçi) · açık pozisyonda panel dolum değerlerini gösterir, stop lehine kayar · volatil saatte limit iptal, alarm susar · volatil şerit 1s/4s mumda doğru · ikili: derinlik alçak tepeden, aradaki fitil kontrolü, geç onay, bayat hedef iptali · sinyal etiketleri sınırlı (aktif yazılar silinmez) · TEPKİ TP1 girişin arkasında kalmaz · v2.8.21: ikili onay yazısı dolu kutu + hedef çizgisi sağa uzanır · hedefe ulaşınca ✓ · panelde hedef · v2.8.20: ikili klasik mod varsayılan: ikinci dip birinciden yukarıda (tepe aşağıda), 0,8 ATR kadar · onayda ölçülen hedef · v2.8.19: ikili: aynı seviyede üst üste yazı çıkmaz (üçüncü tepe = ÜÇLÜ) · klasik mod seçeneği (ikinci tepe birinciyi geçemez) · v2.8.18: ikili: bozulan formasyon grafikten silinir · min. derinlik 1 ATR (gürültü azaldı) · kısa yazılar · v2.8.17: ikili tepe/dip ayrı ve kısa pivotla (4 mum, daha erken görür) · tolerans 0,2 ATR · v2.8.16: ikili tepe / dip (likidite havuzu) · süpürme ve boyun kırılımı işareti + alarm · panelde en yakın ikili seviye · v2.8.15: son 3000 mumda hesap (günlükte zaman aşımı yok) · kıyas kapalıysa BTC yüklenmez · panel varsayılan sol alt · v2.8.14: tahmini orta bant (N mum sonra, fiyat yatay kalırsa) · bölge testi canlı · v2.8.13: volatil saat 15 dk önce başlar + alarm verir · v2.8.12: kısa güç yazısı (kenarda kesilmez) · yakın bölge yazıları aralanır · v2.8.11: bölge güç puanı (çıkış sertliği · tik hacmi · temas sayısı) · başa başta giriş+kaçış tek etiket · volatil saat şeridi (ABD veri + açılış, yaz/kış saati otomatik) · bayat planda panel TP soluk · bayat planda yalnız limit çizgisi · çakışan bölge yazısı gizlenir · aynı mumdaki sinyaller tek etikette · bölge yazısı plan yazısıyla çakışmaz · boşluk içinde · etiketler kesilmez (iki satır) · küçük sinyal yazıları · dolum takibi · hareket kaçtı uyarısı · KAÇIŞ yönergesi · boşluk destek/direnç · binlik nokta · tek alarm · bölge yazıları sağ kenarda · Türkçe etiketler · tarayıcı kaldırıldı (hız) · min. stop · panel konumu · üst periyot repaint düzeltmesi · RS filtresi enstrümana göre · mini panel · grafik üstü seviyeler · üst periyot yönü · giriş bölgesi · stop sınırı · orta bant geri çekilme girişi · onaylı BB tepki · tek karar motoru · sürekli skor · bölge filtreli kilitli TREND planı · Bollinger TEPKİ planı · Supertrend katmanı · kompakt tarayıcı
-indicator("Tahtacı SMC v2.8.43", "TSMC2", overlay = true, max_bars_back = 500, calc_bars_count = 3000, max_boxes_count = 300, max_lines_count = 300, max_labels_count = 300)
+// Tahtacı SMC v2.8.44 — iç yapı BOS/CHoCH etiketleri (3 mumluk pivot, kapanışla; sade modda da görünür) · süpürme → kırılım → giriş bölgesi kutusu (bozulunca gri) · denge %50 çizgisi (varsayılan kapalı) · v2.8.43: ajan hakemliği: TP1 likiditenin 0,1 ATR önünde (dolmadan dönmesin) · TP2 = fibo 1,272 ile TP1+1R'den YAKIN olanı (fibo yoksa TP1+1R) · 1,618 hedef olarak kullanılmaz · v2.8.42: TP1 likiditesi son 1 günün tepesi/dibi (≈96 mum 15dk, 288 mum 5dk; en çok 300) · TP2 = aynı yönde fibo 1,272 (TP1 ötesindeyse), yoksa TP1+1R / bant · v2.8.41: stop en az 1 ATR (gürültüye takılmaz) · TP1 = son 30 mumun tepesi/dibi (likidite), en az 1R en çok 3R · TP2 = TP1 + 1R ya da karşı bant (hangisi uzaksa) · v2.8.40: volatil saatte BUY/SELL çizilmez; şartlar sürüyorsa şerit bitince ilk mumda çıkar (soluk etiket yok) · v2.8.39: volatil saatte soluk BUY/SELL · retest girişi volatil saatte çıkmaz · v2.8.38: BUY / SELL (küçük) · olaylara grafik ST dönüşü eklendi, kıvrılma = orta bant eğiminin işaret değiştirmesi · retest işareti: SELL/BUY sonrası orta banda ilk dokunup red = SELL ✓ / BUY ✓ + alarm · 15dk ters ise açıklamada küçük lot uyarısı · v2.8.37: DÖNÜŞ etiketi tek satır ve küçük (nedenler dokununca görünür) · TP2 en az 2R (TP1 ile üst üste binmez) · sade modda biten ikili hedef yazıları silinir · v2.8.36: kıvrılma şartı sıkı: short limit için orta bant düz/aşağı (eğim ≤ 0), long için düz/yukarı (≥ 0) · DÖNÜŞ etiketinde "retest bekle" / "geri çekilme bekle" (kırılım mumunda kovalanmaz) · v2.8.35: "şimdi al" kaldırıldı: fiyat orta bandın ters tarafındaysa plan yok, "bekle · orta bant geri alınsın" · 5dk/15dk ters iken plan çizgisi yok, yalnız bekle yazısı · kaçış: son 10 mumun dibi/tepesi (yakın stop), üst orta bant/ST yalnız daha yakınsa · v2.8.34: DÖNÜŞ kuralı: kırılım ön şart değil; son N mumda 4 olaydan (kırılım · 5/15 yön birleşmesi · süpürme · orta bant kıvrılması) en az 2 + mum orta bandın doğru tarafında · etikette nedenler · v2.8.33: SADE MOD (varsayılan açık): yalnız dönüş · giriş · çıkış — OB/FVG kutuları, ikili/süpürme yazıları, fibo çizimleri, dış bantlar, tahmini orta bant, sağ kenar bölge yazıları gizli (hesaplar çalışır) · birleşik DÖNÜŞ ↑/↓ (CHoCH + süpürme / 5-15 yön / kıvrılma teyidi, yön başına bir kez, alarm) · kısa plan yazıları (TP1 ½ sat, limit fibo ✓) · TEPKİ → KÂR KORU · v2.8.32: plan/dolum, volatil şerit ve dünkü tepe/dip yalnız 1 saat ve altı grafikte (4s/günlük yalnız harita) · işlem yokken negatif yüzde yok · ikili onay/hedef yazıları küçük · lot < 0,01 uyarısı · v2.8.31: denetim toplu sürüm: yön 5dk+15dk (1s/4s yalnız hedef/çıkış) · orta bant kıvrılmadan ters limit yok · TREND kapalı, TEPKİ çıkış uyarısı (ayarla açılır) · süpürme/erken giriş yalnız ST yönünde · fibo: dönüşte tüm bacak / devamda son geri çekilme, yön dönünce de çizilir, 0,382 · 0,705 · sığ bölge · lot hesabı · dünkü tepe/dip süpürmesi · 3 satır panel · panel yüzde/başlık/çelişki düzeltmeleri · biten planlara kapanış etiketi · gerçek R · sağ kenar yazıları yer yoksa çizilmez · v2.8.30: geçmiş fiboların altın bölgesi soluk kalır (geri dönük test) · yazı kaydırma en çok 2 adım, aşağı/yukarı (yazı çizgisinden kopmaz) · v2.8.29: fibo başlangıç/bitiş noktaları grafikte ve panelde · sağ kenar yazı aralığı genişledi (iki satırlık yazılar çakışmaz) · v2.8.28: fibo itkisi son ters kırılımdan bu yana en dip/tepe (tüm bacak) · sağ kenar yazıları plan, tahmini orta bant ve bölge yazılarıyla çakışmaz · v2.8.27: ikili: iki tepe/dip arası en az 12 mum (yan yana mumlar sayılmaz) · süpürme girişi (giriş + stop yazısı, alarm) · ikili onayda erken giriş stopu · R yazısı gerçek riskten · orta bant eğimi (panel + trend içi tepki "zayıf") · v2.8.26: fibo: yalnız büyük itki (3 ATR) · fibo yazıları sağ kenarda, diğer yazılarla çakışmaz · kutuda kısa yazı · panel fibo satırı logodan uzak · v2.8.25: otomatik fibo (sadece görsel): son kırılım itkisine tek set · altın bölge 0,618–0,786 · 0,5 · uzantı 1,272 / 1,618 · bölge/orta bant çakışması · v2.8.24: pozisyon açıkken panel "limit bekliyor" yerine pozisyon durumunu yazar · v2.8.23: sade görünüm: çift üçgenler kaldırıldı · ST yazısı/hazırlık noktası/temas elması varsayılan kapalı · plan çizgileri son 100 mum · kutu ve bantlar daha saydam · v2.8.22: bağımsız inceleme düzeltmeleri: dolum fitille (limit gerçekçi) · açık pozisyonda panel dolum değerlerini gösterir, stop lehine kayar · volatil saatte limit iptal, alarm susar · volatil şerit 1s/4s mumda doğru · ikili: derinlik alçak tepeden, aradaki fitil kontrolü, geç onay, bayat hedef iptali · sinyal etiketleri sınırlı (aktif yazılar silinmez) · TEPKİ TP1 girişin arkasında kalmaz · v2.8.21: ikili onay yazısı dolu kutu + hedef çizgisi sağa uzanır · hedefe ulaşınca ✓ · panelde hedef · v2.8.20: ikili klasik mod varsayılan: ikinci dip birinciden yukarıda (tepe aşağıda), 0,8 ATR kadar · onayda ölçülen hedef · v2.8.19: ikili: aynı seviyede üst üste yazı çıkmaz (üçüncü tepe = ÜÇLÜ) · klasik mod seçeneği (ikinci tepe birinciyi geçemez) · v2.8.18: ikili: bozulan formasyon grafikten silinir · min. derinlik 1 ATR (gürültü azaldı) · kısa yazılar · v2.8.17: ikili tepe/dip ayrı ve kısa pivotla (4 mum, daha erken görür) · tolerans 0,2 ATR · v2.8.16: ikili tepe / dip (likidite havuzu) · süpürme ve boyun kırılımı işareti + alarm · panelde en yakın ikili seviye · v2.8.15: son 3000 mumda hesap (günlükte zaman aşımı yok) · kıyas kapalıysa BTC yüklenmez · panel varsayılan sol alt · v2.8.14: tahmini orta bant (N mum sonra, fiyat yatay kalırsa) · bölge testi canlı · v2.8.13: volatil saat 15 dk önce başlar + alarm verir · v2.8.12: kısa güç yazısı (kenarda kesilmez) · yakın bölge yazıları aralanır · v2.8.11: bölge güç puanı (çıkış sertliği · tik hacmi · temas sayısı) · başa başta giriş+kaçış tek etiket · volatil saat şeridi (ABD veri + açılış, yaz/kış saati otomatik) · bayat planda panel TP soluk · bayat planda yalnız limit çizgisi · çakışan bölge yazısı gizlenir · aynı mumdaki sinyaller tek etikette · bölge yazısı plan yazısıyla çakışmaz · boşluk içinde · etiketler kesilmez (iki satır) · küçük sinyal yazıları · dolum takibi · hareket kaçtı uyarısı · KAÇIŞ yönergesi · boşluk destek/direnç · binlik nokta · tek alarm · bölge yazıları sağ kenarda · Türkçe etiketler · tarayıcı kaldırıldı (hız) · min. stop · panel konumu · üst periyot repaint düzeltmesi · RS filtresi enstrümana göre · mini panel · grafik üstü seviyeler · üst periyot yönü · giriş bölgesi · stop sınırı · orta bant geri çekilme girişi · onaylı BB tepki · tek karar motoru · sürekli skor · bölge filtreli kilitli TREND planı · Bollinger TEPKİ planı · Supertrend katmanı · kompakt tarayıcı
+indicator("Tahtacı SMC v2.8.44", "TSMC2", overlay = true, max_bars_back = 500, calc_bars_count = 3000, max_boxes_count = 300, max_lines_count = 300, max_labels_count = 300)
 
 // ═══════════════ GİRDİLER ═══════════════
 grpS = "Yapı"
@@ -23,6 +23,18 @@ eqGap      = input.int(12, "İkili: iki tepe/dip arası en az (mum) — yan yana
 sweepOn    = input.bool(true, "Süpürme girişi yaz (ikili süpürülünce giriş + stop)", group = grpS, display = display.none)
 eqLook     = input.int(120, "İkili: iki tepe arası en çok (mum)", minval = 10, maxval = 300, group = grpS, display = display.none)
 zoneLen    = input.int(96, "Pahalı/ucuz penceresi (mum)", minval = 10, maxval = 400, group = grpS, display = display.none)
+grpSM    = "SMC yapı · süpürme"
+yapiOn   = input.bool(true, "BOS / CHoCH etiketleri (iç yapı, sade modda da görünür)", group = grpSM, display = display.none)
+yapiMax  = input.int(4, "Grafikte kalan BOS/CHoCH sayısı", minval = 1, maxval = 20, group = grpSM, display = display.none)
+smcOn    = input.bool(true, "Süpürme → kırılım → giriş bölgesi", group = grpSM, display = display.none)
+smcPiv   = input.int(3, "İç yapı / süpürme pivot uzunluğu (mum)", minval = 2, maxval = 10, group = grpSM, display = display.none)
+smcLook  = input.int(48, "Süpürülen dip/tepe en eski (mum)", minval = 10, maxval = 200, group = grpSM, display = display.none)
+smcWin   = input.int(24, "Süpürmeden sonra kırılım için en çok (mum)", minval = 3, maxval = 100, group = grpSM, display = display.none)
+smcBase  = input.int(6, "Giriş bölgesi tabanı: kırılımdan önceki en çok mum", minval = 1, maxval = 20, group = grpSM, display = display.none)
+smcEqReq = input.bool(false, "Yalnız eşit dip/tepe süpürmesi", group = grpSM, display = display.none)
+smcEqTol = input.float(0.25, "Eşitlik toleransı (×ATR)", minval = 0.05, step = 0.05, group = grpSM, display = display.none)
+smcAlr   = input.bool(false, "SMC olaylarını tek alarma ekle (süpürme · bölge · dönüş)", group = grpSM, display = display.none)
+dngOn    = input.bool(false, "Denge çizgisi %50 (üstü pahalı · altı ucuz)", group = grpSM, display = display.none)
 
 grpE = "Karar motoru"
 thr    = input.int(40, "AL/SAT skor eşiği", minval = 10, maxval = 90, group = grpE, display = display.none)
@@ -235,7 +247,7 @@ if pdOn and barstate.isconfirmed and planTf and not na(pdL) and not pdlSw and lo
 // ═══════════════ YAPI ÇİZİMİ ═══════════════
 var array<line>  sLn = array.new<line>()
 var array<label> sLb = array.new<label>()
-if showStruct and not sadeMod and barstate.isconfirmed and (bosUp or bosDn)
+if showStruct and not sadeMod and not yapiOn and barstate.isconfirmed and (bosUp or bosDn)
     if bosUp
         array.push(sLn, line.new(barU, lvlU, bar_index, lvlU, color = cUp, style = line.style_dashed))
         array.push(sLb, label.new(math.round((barU + bar_index) / 2), lvlU, (lblTR ? (prevTr == -1 ? "DÖNÜŞ ↑" : "DEVAM ↑") : (prevTr == -1 ? "CHoCH" : "BOS") + " ▲"), style = label.style_label_down, color = color.new(color.white, 100), textcolor = cUp, size = size.tiny))
@@ -643,6 +655,211 @@ if barstate.isconfirmed
     f_touch(obBear, obBearT, obBearIn, false)
     f_mitig(fvBull, true)
     f_mitig(fvBear, false)
+
+// ═══════════════ SMC İÇ YAPI + SÜPÜRME ZİNCİRİ (v2.8.44) ═══════════════
+// İç yapı: smcPiv mumluk pivot tepe/dip. Son tepe kapanışla geçilirse yukarı kırılım: önceki kırılım aşağıysa
+// CHoCH ↑ (karakter değişimi, dönüş başlıyor), değilse BOS ↑ (yapı kırılımı, trend devam). Aşağısı aynısı ters.
+// Süpürme zinciri (long): süpürülmemiş bir pivot dibin altına fitil, üstünde kapanış (SÜPÜRME) → smcWin mum içinde
+// ilk yukarı kırılım (CHoCH ya da BOS) → kırılımdan önceki taban = GİRİŞ BÖLGESİ (üst = kırılan tepe, alt = son
+// smcBase mumun en dibi, en çok 2 ATR). Bölgenin altında kapanış = bozuldu. Short: aynısı ters.
+// Hepsi kapanmış mumla (repaint yok); üst periyot filtresi yok. Tutmayan süpürme (kırılım gelmeden süre doldu ya da
+// süpürme fitilinin ötesinde kapanış) grafikten silinir. İşaretleme aracıdır, tek başına kenarı ölçülmedi.
+// BUY/SELL, ikili, OB ve skor motorundan bağımsızdır; onları değiştirmez.
+sPh = ta.pivothigh(high, smcPiv, smcPiv)
+sPl = ta.pivotlow(low, smcPiv, smcPiv)
+var float sHl = na
+var int   sHb = na
+var float sLl = na
+var int   sLbr = na
+var int   sTr = 0
+bool  sUp  = false
+bool  sDn  = false
+float sUL  = na
+int   sUB  = na
+float sDL  = na
+int   sDB  = na
+int   sPrv = sTr
+if barstate.isconfirmed
+    if not na(sPh)
+        sHl := sPh
+        sHb := bar_index - smcPiv
+    if not na(sPl)
+        sLl := sPl
+        sLbr := bar_index - smcPiv
+    if not na(sHl) and close > sHl
+        sUp := true
+        sUL := sHl
+        sUB := sHb
+        sTr := 1
+        sHl := na
+    if not na(sLl) and close < sLl
+        sDn := true
+        sDL := sLl
+        sDB := sLbr
+        sTr := -1
+        sLl := na
+sUpK = sPrv == -1 ? "CHoCH" : "BOS"
+sDnK = sPrv == 1 ? "CHoCH" : "BOS"
+
+// süpürme zinciri, bir yön için (short tarafında fiyatlar ters çevrili gelir: lo = −high, cl = −close)
+f_smc(series float lo, series float cl, int sd, bool brk, float brkLvl, float nxt, string kind) =>
+    sg  = float(sd)
+    cS  = sd == 1 ? cUp : cDn
+    yon = sd == 1 ? "↑" : "↓"
+    nmD = sd == 1 ? "dip" : "tepe"
+    nmT = sd == 1 ? "tepe" : "dip"
+    pl  = ta.pivotlow(lo, smcPiv, smcPiv)
+    var array<float> pLv = array.new<float>()     // süpürülmemiş dipler (likidite)
+    var array<int>   pBr = array.new<int>()
+    var int   aBar = na                           // bekleyen süpürme
+    var float aLow = na
+    var label aLb  = na
+    var array<box>   zBx = array.new<box>()
+    var array<label> zSw = array.new<label>()
+    var array<float> zTp = array.new<float>()
+    var array<string> zTx = array.new<string>()
+    var array<float> zBt = array.new<float>()
+    var array<int>   zCh = array.new<int>()
+    var array<bool>  zTc = array.new<bool>()
+    var array<bool>  zOn = array.new<bool>()
+    bool   eSw = false
+    bool   eCh = false
+    bool   eTc = false
+    string eTx = ""
+    string eTp = ""
+    if smcOn and barstate.isconfirmed and not na(atrV)
+        a = atrV
+        if not na(pl)
+            array.push(pLv, pl)
+            array.push(pBr, bar_index - smcPiv)
+            if array.size(pLv) > 20
+                array.shift(pLv)
+                array.shift(pBr)
+        bool fired = false
+        // 1) bekleyen süpürme: süre doldu / fitil ötesinde kapanış / kırılım geldi
+        if not na(aBar)
+            if bar_index - aBar > smcWin or cl < aLow
+                label.delete(aLb)
+                aBar := na
+                aLb  := na
+            else if brk
+                nb = math.max(1, math.min(smcBase, bar_index - aBar))
+                float bot = lo[1]
+                for j = 1 to nb
+                    bot := math.min(bot, lo[j])
+                top = brkLvl
+                if top - bot > 2.0 * a
+                    bot := top - 2.0 * a
+                stp = aLow - 0.2 * a
+                bU  = math.max(sg * top, sg * bot)
+                bD  = math.min(sg * top, sg * bot)
+                bTx = f_p(bD) + "–" + f_p(bU)
+                array.push(zBx, box.new(bar_index - nb, bU, bar_index, bD, border_color = color.new(cS, 40), bgcolor = color.new(cS, 85), text = bTx, text_size = size.tiny, text_color = cS, text_halign = text.align_right, text_valign = text.align_center))
+                array.push(zSw, aLb)
+                array.push(zTp, top)
+                array.push(zTx, bTx)
+                array.push(zBt, bot)
+                array.push(zCh, bar_index)
+                array.push(zTc, false)
+                array.push(zOn, true)
+                if array.size(zBx) > 3
+                    box.delete(array.shift(zBx))
+                    label.delete(array.shift(zSw))
+                    array.shift(zTp)
+                    array.shift(zTx)
+                    array.shift(zBt)
+                    array.shift(zCh)
+                    array.shift(zTc)
+                    array.shift(zOn)
+                eCh  := true
+                eTp  := "süpürme " + f_p(sg * aLow) + " sonrası " + kind + " · giriş bölgesi " + bTx + " · stop " + f_p(sg * stp) + " · bölge " + (sd == 1 ? "altında" : "üstünde") + " kapanış = iptal"
+                eTx  := "SMC süpürme + " + kind + " " + yon + " · " + f_p(sg * top) + " kırıldı · giriş bölgesi " + bTx + " · stop " + f_p(sg * stp)
+                aBar := na
+                aLb  := na
+                fired := true
+            else if lo < aLow
+                aLow := lo                         // süpürme derinleşti
+        // 2) yeni süpürme: süpürülmemiş dibin altına fitil, üstünde kapanış
+        if array.size(pLv) > 0
+            for k = array.size(pLv) - 1 to 0
+                if bar_index - array.get(pBr, k) > smcLook
+                    array.remove(pLv, k)
+                    array.remove(pBr, k)
+        float tLv = na
+        int   tBr = na
+        if array.size(pLv) > 0
+            for k = array.size(pLv) - 1 to 0
+                pv = array.get(pLv, k)
+                if lo < pv
+                    tLv := na(tLv) ? pv : math.max(tLv, pv)
+                    tBr := na(tBr) ? array.get(pBr, k) : math.max(tBr, array.get(pBr, k))
+                    array.remove(pLv, k)
+                    array.remove(pBr, k)
+        if not na(tLv) and na(aBar) and not fired and cl > tLv
+            int eq = 0
+            for j = 1 to bar_index - tBr
+                if lo[j] <= tLv + smcEqTol * a
+                    eq += 1
+            rngOk = na(nxt) or nxt - lo >= 0.5 * a
+            if rngOk and (eq >= 2 or not smcEqReq)
+                aBar := bar_index
+                aLow := lo
+                sTip  = (eq >= 2 ? "eşit " + nmD + " " + str.tostring(eq) + "× · " : "") + f_p(sg * tLv) + " süpürüldü · " + (na(nxt) ? "yeni iç " + nmT + " kırılmalı" : f_p(sg * nxt) + " (iç " + nmT + ") kapanışla geçilmeli") + ", en çok " + str.tostring(smcWin) + " mum"
+                aLb  := label.new(bar_index, sg * lo, "süpürme", style = sd == 1 ? label.style_label_up : label.style_label_down, color = color.new(color.white, 100), textcolor = color.orange, size = size.tiny, tooltip = sTip)
+                eSw  := true
+                eTx  := "SMC süpürme " + yon + " · " + (eq >= 2 ? "eşit " + nmD + " · " : "") + f_p(sg * tLv) + " süpürüldü" + (na(nxt) ? "" : " · kırılım seviyesi " + f_p(sg * nxt))
+        // 3) giriş bölgeleri: sağa uzar · ilk dönüş · bozulma (96 mum sonra uzamayı bırakır)
+        if array.size(zBx) > 0
+            for k = 0 to array.size(zBx) - 1
+                if array.get(zOn, k)
+                    bx  = array.get(zBx, k)
+                    age = bar_index - array.get(zCh, k)
+                    if age > 96
+                        array.set(zOn, k, false)
+                    else if age > 0
+                        box.set_right(bx, bar_index)
+                        if cl < array.get(zBt, k)
+                            box.set_bgcolor(bx, color.new(cMu, 90))
+                            box.set_border_color(bx, color.new(cMu, 60))
+                            box.set_text_color(bx, cMu)
+                            box.set_text(bx, "bozuldu")
+                            array.set(zOn, k, false)
+                        else if not array.get(zTc, k) and lo <= array.get(zTp, k)
+                            array.set(zTc, k, true)
+                            box.set_border_width(bx, 2)
+                            eTc := true
+                            eTx := (eTx == "" ? "" : eTx + " | ") + "SMC giriş bölgesine dönüş " + yon + " · " + array.get(zTx, k)
+    [eSw, eCh, eTc, eTx, eTp]
+
+[smcSwL, smcChL, smcTcL, smcTxL, smcTpL] = f_smc(low, close, 1, sUp, sUL, sHl, sUpK)
+[smcSwS, smcChS, smcTcS, smcTxS, smcTpS] = f_smc(-high, -close, -1, sDn, -sDL, -sLl, sDnK)
+
+// iç yapı etiketleri: CHoCH / BOS (son yapiMax tanesi kalır)
+var array<line>  yLn = array.new<line>()
+var array<label> yLb = array.new<label>()
+if yapiOn and barstate.isconfirmed and (sUp or sDn)
+    if sUp
+        array.push(yLn, line.new(sUB, sUL, bar_index, sUL, color = color.new(cUp, sUpK == "CHoCH" ? 0 : 40), style = line.style_dashed))
+        array.push(yLb, label.new(math.round((sUB + bar_index) / 2), sUL, sUpK + " ↑", style = label.style_label_down, color = color.new(color.white, 100), textcolor = color.new(cUp, sUpK == "CHoCH" ? 0 : 35), size = size.tiny, tooltip = smcTpL != "" ? smcTpL : (sUpK == "CHoCH" ? "karakter değişimi: aşağı yapıdan sonra ilk yukarı kırılım · dönüş başlıyor, teyit ilk BOS" : "yapı kırılımı: yukarı trend devam")))
+    if sDn
+        array.push(yLn, line.new(sDB, sDL, bar_index, sDL, color = color.new(cDn, sDnK == "CHoCH" ? 0 : 40), style = line.style_dashed))
+        array.push(yLb, label.new(math.round((sDB + bar_index) / 2), sDL, sDnK + " ↓", style = label.style_label_up, color = color.new(color.white, 100), textcolor = color.new(cDn, sDnK == "CHoCH" ? 0 : 35), size = size.tiny, tooltip = smcTpS != "" ? smcTpS : (sDnK == "CHoCH" ? "karakter değişimi: yukarı yapıdan sonra ilk aşağı kırılım · dönüş başlıyor, teyit ilk BOS" : "yapı kırılımı: aşağı trend devam")))
+    while array.size(yLn) > yapiMax
+        line.delete(array.shift(yLn))
+    while array.size(yLb) > yapiMax
+        label.delete(array.shift(yLb))
+
+// denge (%50): pahalı/ucuz penceresinin ortası — üstü pahalı (short tarafı), altı ucuz (long tarafı)
+plot(dngOn ? denge : na, "Denge %50", color.new(color.silver, 40), 1, plot.style_linebr)
+
+alertcondition(sUp or sDn, "BOS / CHoCH", "Tahtacı: iç yapı kırılımı (BOS/CHoCH) — {{ticker}} {{close}}")
+alertcondition(smcSwL or smcSwS, "SMC süpürme", "Tahtacı: SMC süpürme — {{ticker}} {{close}}")
+alertcondition(smcChL or smcChS, "SMC giriş bölgesi", "Tahtacı: süpürme sonrası kırılım, giriş bölgesi çizildi — {{ticker}} {{close}}")
+alertcondition(smcTcL or smcTcS, "SMC bölgeye dönüş", "Tahtacı: fiyat SMC giriş bölgesine döndü — {{ticker}} {{close}}")
+if smcAlr and smcTxL != ""
+    alert("Tahtacı " + syminfo.ticker + " · " + smcTxL + " · fiyat " + f_p(close), alert.freq_once_per_bar_close)
+if smcAlr and smcTxS != ""
+    alert("Tahtacı " + syminfo.ticker + " · " + smcTxS + " · fiyat " + f_p(close), alert.freq_once_per_bar_close)
 
 // ═══════════════ BÖLGE ETİKETLERİ (sağ kenarda, mumların üstüne binmez) ═══════════════
 // ═══════════════ TREND PLANI (kilitli) ═══════════════

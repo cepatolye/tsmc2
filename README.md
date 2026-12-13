@@ -6,7 +6,7 @@ Altın, gümüş, Nasdaq ve DAX gibi FX/CFD enstrümanlarında gün içi (5dk / 
 
 ## Güncel sürüm
 
-**v2.8.43 — temel sürüm (sade).** Bundan sonraki her değişiklik bu sürümün üstüne yapılır ve [CHANGELOG.md](CHANGELOG.md) dosyasına yazılır.
+**v2.8.44 — SMC yapı · süpürme.** Temel sürüm v2.8.43; her değişiklik onun üstüne yapılır ve [CHANGELOG.md](CHANGELOG.md) dosyasına yazılır.
 
 ## TradingView'a yükleme
 

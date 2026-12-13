@@ -2,6 +2,14 @@
 
 Yeniden eskiye. Her sürüm bir öncekinin üstüne yapılır.
 
+## v2.8.44 — SMC yapı · süpürme
+
+- İç yapı BOS / CHoCH etiketleri geri geldi (3 mumluk pivot, kapanışla onaylı, sade modda da görünür; grafikte son 4 tanesi kalır). Açıkken eski 8 mumluk yapı etiketleri çizilmez.
+- Süpürme → kırılım → giriş bölgesi: dip/tepe fitille süpürülüp kapanış geri dönünce "süpürme" işareti; ardından iç yapı kapanışla kırılırsa kırılımdan önceki taban giriş bölgesi kutusu olur. Kapanış bölgenin ötesine geçerse kutu griye döner. Süpürme kırılıma dönüşmezse işareti silinir.
+- Denge %50 çizgisi (üstü pahalı, altı ucuz), varsayılan kapalı.
+- Yeni alarmlar: BOS / CHoCH, SMC süpürme, SMC giriş bölgesi, SMC bölgeye dönüş; isteğe bağlı tek alarma ekleme.
+- Üst periyot filtresi yok. Bu bir işaretleme aracıdır, geçmiş testte kendi başına kazanç göstermedi.
+
 ## v2.8.43 — temel sürüm (sade)
 
 Bundan sonraki geliştirmelerin başlangıç noktası.
