@@ -2,6 +2,10 @@
 
 Yeniden eskiye. Her sürüm bir öncekinin üstüne yapılır.
 
+## v2.8.47
+
+- Bozulan bölge etiketi "bozuldu (L)/(S)" yerine "long iptal ↓" / "short iptal ↑".
+
 ## v2.8.46
 
 - "bozuldu (L)" / "bozuldu (S)" artık kutunun içinde değil: kutunun dışında, oku kutunun kenarını gösteren gri etiket (long bölgede alt kenarın altında, short bölgede üst kenarın üstünde). Bozulan kutunun içi boş kalır; etiket kutuyla birlikte silinir.

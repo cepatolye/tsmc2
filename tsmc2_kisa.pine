@@ -1,5 +1,5 @@
 //@version=6
-indicator("Tahtacı SMC v2.8.46", "TSMC2", overlay = true, max_bars_back = 500, calc_bars_count = 3000, max_boxes_count = 300, max_lines_count = 300, max_labels_count = 300)
+indicator("Tahtacı SMC v2.8.47", "TSMC2", overlay = true, max_bars_back = 500, calc_bars_count = 3000, max_boxes_count = 300, max_lines_count = 300, max_labels_count = 300)
 
 grpS = "Yapı"
 swingLen   = input.int(8, "Swing pivot uzunluğu", minval = 2, maxval = 50, group = grpS, display = display.none)
@@ -786,7 +786,7 @@ f_smc(series float lo, series float cl, int sd, bool brk, float brkLvl, float nx
                             box.set_border_color(bx, color.new(cMu, 60))
                             box.set_text_color(bx, cMu)
                             box.set_text(bx, "")
-                            array.set(zBl, k, label.new(box.get_left(bx), sd == 1 ? box.get_bottom(bx) : box.get_top(bx), "bozuldu " + (sd == 1 ? "(L)" : "(S)"), style = sd == 1 ? label.style_label_up : label.style_label_down, color = color.new(cMu, 15), textcolor = color.white, size = size.tiny))
+                            array.set(zBl, k, label.new(box.get_left(bx), sd == 1 ? box.get_bottom(bx) : box.get_top(bx), (sd == 1 ? "long iptal ↓" : "short iptal ↑"), style = sd == 1 ? label.style_label_up : label.style_label_down, color = color.new(cMu, 15), textcolor = color.white, size = size.tiny))
                             array.set(zOn, k, false)
                         else if not array.get(zTc, k) and lo <= array.get(zTp, k)
                             array.set(zTc, k, true)
